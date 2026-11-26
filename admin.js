@@ -638,6 +638,7 @@ function populateOperatorDropdowns() {
   const calSel = document.getElementById('calOperatorFilter');
   const apptSel = document.getElementById('apptOperatorSelect');
   const absSel = document.getElementById('absOperatorSelect');
+  const blockSel = document.getElementById('blockOperatorSelect');
   if (calSel) {
     calSel.innerHTML = `<option value="0">Tutti gli operatori</option>${STATE.operators
       .map((o) => `<option value="${o.id}">${escapeHtml(o.name)}</option>`)
@@ -653,6 +654,11 @@ function populateOperatorDropdowns() {
   }
   if (absSel) {
     absSel.innerHTML = STATE.operators
+      .map((o) => `<option value="${o.id}">${escapeHtml(o.name)}</option>`)
+      .join('');
+  }
+  if (blockSel) {
+    blockSel.innerHTML = opsList
       .map((o) => `<option value="${o.id}">${escapeHtml(o.name)}</option>`)
       .join('');
   }
@@ -3409,9 +3415,20 @@ function renderCalendar() {
 
   daysMeta.forEach(({ d, iso, dow, workSched, isClosed }) => {
     const isToday = iso === todayIso;
-    const dayAbsences = (STATE.absences || []).filter((abs) => iso >= abs.start_date && iso <= abs.end_date);
+    const dayAbsences = (STATE.absences || []).filter(
+      (abs) =>
+        iso >= abs.start_date &&
+        iso <= abs.end_date &&
+        (!STATE.operatorFilter || Number(abs.operator_id) === Number(STATE.operatorFilter))
+    );
     const absHtml = dayAbsences
-      .map((abs) => `<div class="cal-absence-pill">🏖️ ${escapeHtml(abs.operator_name)} (${escapeHtml(abs.type)})</div>`)
+      .map((abs) => {
+        const isBusy = String(abs.type || '').toLowerCase() === 'occupato';
+        const ico = isBusy ? '🔒' : '🏖️';
+        const timePart = abs.start_time && abs.end_time ? ` ${abs.start_time.slice(0, 5)}–${abs.end_time.slice(0, 5)}` : '';
+        const lbl = isBusy ? `Occupato${timePart}` : `${abs.operator_name} (${abs.type})${timePart}`;
+        return `<div class="cal-absence-pill is-clickable js-del-busy-block-btn" data-absence-id="${abs.id}" title="Clicca per rimuovere questo blocco">${ico} ${escapeHtml(lbl)} ×</div>`;
+      })
       .join('');
     const schedBadgeHtml = isClosed
       ? '<span class="cal-closed-tag">Chiuso</span>'
@@ -3465,6 +3482,35 @@ function renderCalendar() {
         html += `<div class="${bandCls}" style="top:${topPx}px; height:${heightPx}px;"><span class="cal-offhours-label">${escapeHtml(bandLabel)}</span></div>`;
       });
     }
+
+    // Visual timed busy blocks (Occupato / Permessi orari)
+    const timedAbsences = (STATE.absences || []).filter(
+      (abs) =>
+        iso >= abs.start_date &&
+        iso <= abs.end_date &&
+        abs.start_time &&
+        abs.end_time &&
+        (!STATE.operatorFilter || Number(abs.operator_id) === Number(STATE.operatorFilter))
+    );
+    timedAbsences.forEach((abs) => {
+      const sMin = Math.max(gridStartMin, parseTimeToMinutes(abs.start_time));
+      const eMin = Math.min(gridEndMin, parseTimeToMinutes(abs.end_time));
+      if (eMin <= sMin) return;
+      const topPx = Math.round(((sMin - gridStartMin) / 60) * hourPx * 10) / 10;
+      const heightPx = Math.max(26, Math.round(((eMin - sMin) / 60) * hourPx * 10) / 10);
+      const isBusy = String(abs.type || '').toLowerCase() === 'occupato';
+      const titleTxt = `${isBusy ? '🔒 Occupato' : `🏖️ ${abs.type}`} ${String(abs.start_time).slice(0, 5)}–${String(abs.end_time).slice(0, 5)}`;
+      const noteTxt = abs.notes ? abs.notes : 'Non prenotabile online';
+      html += `
+        <div class="cal-busy-block" style="top:${topPx}px; height:${heightPx}px;" title="${escapeHtml(titleTxt)}${abs.notes ? ` • ${escapeHtml(abs.notes)}` : ''}">
+          <div class="cal-busy-block-info">
+            <span class="cal-busy-block-title">${escapeHtml(titleTxt)}</span>
+            ${heightPx >= 42 ? `<span class="cal-busy-block-note">${escapeHtml(noteTxt)}</span>` : ''}
+          </div>
+          <button type="button" class="cal-busy-block-del js-del-busy-block-btn" data-absence-id="${abs.id}" title="Rimuovi blocco orario" aria-label="Rimuovi blocco orario">✕</button>
+        </div>
+      `;
+    });
 
     dayAppts.forEach((appt) => {
       const laneInfo = lanesMap.get(Number(appt.id)) || {
@@ -3547,6 +3593,14 @@ function renderCalendar() {
       if (slotInfo) {
         openAppointmentModal(null, slotEl.dataset.date, slotInfo.timeStr);
       }
+    });
+  });
+
+  container.querySelectorAll('.js-del-busy-block-btn').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const absId = Number(btn.dataset.absenceId || 0);
+      if (absId > 0) deleteCalendarBusyBlock(absId);
     });
   });
 
@@ -4000,6 +4054,8 @@ function openAppointmentModal(appt = null, presetDate = null, presetTime = null)
       if (matchedIds.has(String(c.value))) c.checked = true;
     });
     if (sendWaWrap) sendWaWrap.hidden = true;
+    const switchBlockWrap = document.getElementById('apptSwitchToBlockWrap');
+    if (switchBlockWrap) switchBlockWrap.hidden = true;
     document.getElementById('apptModalTitle').textContent = `Appuntamento • ${appt.client_name}`;
     document.getElementById('apptIdInput').value = appt.id;
     clientSection.hidden = true;
@@ -4069,6 +4125,8 @@ function openAppointmentModal(appt = null, presetDate = null, presetTime = null)
   } else {
     STATE.currentEditingAppt = null;
     if (sendWaWrap) sendWaWrap.hidden = false;
+    const switchBlockWrap = document.getElementById('apptSwitchToBlockWrap');
+    if (switchBlockWrap) switchBlockWrap.hidden = false;
     if (sendWaCheck) sendWaCheck.checked = false;
     document.getElementById('apptModalTitle').textContent = 'Nuovo Appuntamento';
     document.getElementById('apptIdInput').value = '';
@@ -8238,6 +8296,64 @@ function openPaymentTxModal(tx = null) {
   amtEl?.focus();
 }
 
+function addMinutesToTimeStr(hhmm, deltaMin) {
+  const base = parseTimeToMinutes(hhmm || '13:00');
+  const next = Math.min(23 * 60 + 45, Math.max(0, base + Number(deltaMin || 0)));
+  return minutesToTimeStr(next);
+}
+
+async function deleteCalendarBusyBlock(absId) {
+  const abs = (STATE.absences || []).find((a) => Number(a.id) === Number(absId));
+  const label = abs
+    ? `${abs.start_date}${abs.start_time && abs.end_time ? ` (${abs.start_time.slice(0, 5)}–${abs.end_time.slice(0, 5)})` : ' (Tutto il giorno)'}`
+    : `#${absId}`;
+  if (!confirm(`Rimuovere il blocco "${label}" e riaprire la fascia alle prenotazioni?`)) return;
+  try {
+    await apiFetch('admin/absences', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'delete', id: Number(absId) }),
+    });
+    await refreshAllData();
+    showAgendaToast('Blocco orario rimosso: fascia di nuovo prenotabile ✓');
+  } catch (err) {
+    showAgendaToast(err.message || 'Errore rimozione blocco', 'error');
+  }
+}
+
+function openBlockTimeModal({ date = '', startTime = '', endTime = '', operatorId = 0 } = {}) {
+  const modal = document.getElementById('blockTimeModal');
+  if (!modal) return;
+  const opSel = document.getElementById('blockOperatorSelect');
+  const dateEl = document.getElementById('blockDateInput');
+  const endDateEl = document.getElementById('blockEndDateInput');
+  const startEl = document.getElementById('blockStartTimeInput');
+  const endEl = document.getElementById('blockEndTimeInput');
+  const allDayEl = document.getElementById('blockAllDayCheck');
+  const notesEl = document.getElementById('blockNotesInput');
+  const alertEl = document.getElementById('blockTimeAlert');
+
+  if (alertEl) alertEl.hidden = true;
+  const targetDate = date || toIsoDate(STATE.anchorDate || new Date());
+  const defaultOp = Number(operatorId || STATE.operatorFilter || STATE.operators[0]?.id || 0);
+  if (opSel && defaultOp > 0) opSel.value = String(defaultOp);
+  if (dateEl) dateEl.value = targetDate;
+  if (endDateEl) endDateEl.value = '';
+  const st = startTime || '13:00';
+  const en = endTime || addMinutesToTimeStr(st, 60);
+  if (startEl) {
+    startEl.value = st;
+    startEl.disabled = false;
+  }
+  if (endEl) {
+    endEl.value = en;
+    endEl.disabled = false;
+  }
+  if (allDayEl) allDayEl.checked = false;
+  if (notesEl) notesEl.value = '';
+  modal.classList.add('open');
+  startEl?.focus();
+}
+
 function initPaymentSettingsControls() {
   // Modal Cassa Quick Presets & Refund
   document.querySelectorAll('[data-pay-quick]').forEach((btn) => {
@@ -8577,6 +8693,97 @@ function initPaymentSettingsControls() {
       if (alertEl) {
         alertEl.hidden = false;
         alertEl.textContent = err.message || 'Errore salvataggio incasso';
+      }
+    } finally {
+      if (saveBtn) saveBtn.disabled = false;
+    }
+  });
+
+  document.getElementById('quickBlockTimeBtn')?.addEventListener('click', () => {
+    openBlockTimeModal({ date: toIsoDate(STATE.anchorDate || new Date()) });
+  });
+
+  document.getElementById('switchApptToBlockBtn')?.addEventListener('click', () => {
+    const d = document.getElementById('apptDateInput')?.value || toIsoDate(STATE.anchorDate || new Date());
+    const t = document.getElementById('apptTimeInput')?.value || '13:00';
+    const op = Number(document.getElementById('apptOperatorSelect')?.value || 0);
+    document.getElementById('apptModal')?.classList.remove('open');
+    openBlockTimeModal({ date: d, startTime: t, endTime: addMinutesToTimeStr(t, 60), operatorId: op });
+  });
+
+  document.getElementById('closeBlockTimeModalBtn')?.addEventListener('click', () => {
+    document.getElementById('blockTimeModal')?.classList.remove('open');
+  });
+
+  document.getElementById('blockTimeModal')?.addEventListener('click', (e) => {
+    if (e.target.id === 'blockTimeModal') e.target.classList.remove('open');
+  });
+
+  document.getElementById('blockAllDayCheck')?.addEventListener('change', (e) => {
+    const checked = Boolean(e.target.checked);
+    const sEl = document.getElementById('blockStartTimeInput');
+    const eEl = document.getElementById('blockEndTimeInput');
+    if (sEl) sEl.disabled = checked;
+    if (eEl) eEl.disabled = checked;
+  });
+
+  document.querySelectorAll('.js-block-preset-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const preset = btn.dataset.preset;
+      const sEl = document.getElementById('blockStartTimeInput');
+      const eEl = document.getElementById('blockEndTimeInput');
+      const allDayEl = document.getElementById('blockAllDayCheck');
+      if (allDayEl) allDayEl.checked = false;
+      if (sEl) sEl.disabled = false;
+      if (eEl) eEl.disabled = false;
+      if (preset === 'morning') {
+        if (sEl) sEl.value = '08:00';
+        if (eEl) eEl.value = '13:00';
+      } else if (preset === 'afternoon') {
+        if (sEl) sEl.value = '13:00';
+        if (eEl) eEl.value = '18:00';
+      } else if (preset === 'plus30' && sEl && eEl) {
+        eEl.value = addMinutesToTimeStr(sEl.value || '13:00', 30);
+      } else if (preset === 'plus60' && sEl && eEl) {
+        eEl.value = addMinutesToTimeStr(sEl.value || '13:00', 60);
+      } else if (preset === 'plus120' && sEl && eEl) {
+        eEl.value = addMinutesToTimeStr(sEl.value || '13:00', 120);
+      }
+    });
+  });
+
+  document.getElementById('blockTimeForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const alertEl = document.getElementById('blockTimeAlert');
+    const saveBtn = document.getElementById('saveBlockTimeBtn');
+    if (alertEl) alertEl.hidden = true;
+    if (saveBtn) saveBtn.disabled = true;
+
+    const allDay = Boolean(document.getElementById('blockAllDayCheck')?.checked);
+    const startDate = document.getElementById('blockDateInput')?.value || '';
+    const endDate = document.getElementById('blockEndDateInput')?.value || startDate;
+    const payload = {
+      operator_id: Number(document.getElementById('blockOperatorSelect')?.value || 0),
+      type: 'occupato',
+      start_date: startDate,
+      end_date: endDate,
+      start_time: allDay ? '' : (document.getElementById('blockStartTimeInput')?.value || ''),
+      end_time: allDay ? '' : (document.getElementById('blockEndTimeInput')?.value || ''),
+      notes: (document.getElementById('blockNotesInput')?.value || '').trim(),
+    };
+
+    try {
+      await apiFetch('admin/absences', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      document.getElementById('blockTimeModal')?.classList.remove('open');
+      await refreshAllData();
+      showAgendaToast('🔒 Orario bloccato: non prenotabile dal sito ✓');
+    } catch (err) {
+      if (alertEl) {
+        alertEl.hidden = false;
+        alertEl.textContent = err.message || 'Errore durante il salvataggio del blocco orario.';
       }
     } finally {
       if (saveBtn) saveBtn.disabled = false;

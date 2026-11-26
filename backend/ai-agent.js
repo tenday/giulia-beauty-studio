@@ -466,7 +466,7 @@ const AI_TOOL_DEFINITIONS = [
     type: 'function',
     function: {
       name: 'manage_staff_and_absences',
-      description: 'Elenca operatori, crea/aggiorna operatore, oppure aggiunge/elimina ferie, permessi o assenze.',
+      description: 'Elenca operatori, crea/aggiorna operatore, oppure aggiunge/elimina blocchi orari (occupato), ferie, permessi o assenze che impediscono le prenotazioni online.',
       parameters: {
         type: 'object',
         properties: {
@@ -480,8 +480,8 @@ const AI_TOOL_DEFINITIONS = [
           start_date: { type: 'string', description: 'YYYY-MM-DD' },
           end_date: { type: 'string', description: 'YYYY-MM-DD' },
           start_time: { type: 'string', description: 'HH:MM opzionale (vuoto = intera giornata)' },
-          end_time: { type: 'string' },
-          absence_type: { type: 'string', enum: ['ferie', 'permesso', 'malattia', 'formazione', 'altro'] },
+          end_time: { type: 'string', description: 'HH:MM fine blocco' },
+          absence_type: { type: 'string', enum: ['occupato', 'ferie', 'permesso', 'malattia', 'formazione', 'altro'] },
           notes: { type: 'string' },
         },
         required: ['action'],
@@ -1227,17 +1227,24 @@ async function executeAiTool(name, args = {}, ctx = {}) {
       if (!isValidIsoDate(startDate) || !isValidIsoDate(endDate) || endDate < startDate) {
         return { ok: false, error: 'Intervallo date assenza non valido.' };
       }
+      const sTime = normalizeTimeHHMM(args.start_time) || null;
+      const eTime = normalizeTimeHHMM(args.end_time) || null;
+      if (sTime && eTime && eTime <= sTime) {
+        return { ok: false, error: "L'orario di fine blocco deve essere successivo a quello di inizio." };
+      }
+      const absType = String(args.absence_type || (sTime ? 'occupato' : 'ferie')).trim();
       const id = await store.createOperatorAbsence({
         operatorId: Number(op.id),
         startDate,
         endDate,
-        startTime: normalizeTimeHHMM(args.start_time) || null,
-        endTime: normalizeTimeHHMM(args.end_time) || null,
-        type: String(args.absence_type || 'ferie').trim(),
+        startTime: sTime,
+        endTime: eTime,
+        type: absType,
         notes: String(args.notes || '').trim(),
       });
-      markAction(`Assenza ${op.name} (${startDate}..${endDate})`, 'settings');
-      return { ok: true, id, operator_name: op.name, start_date: startDate, end_date: endDate };
+      const rangeLbl = sTime && eTime ? `${startDate} ${sTime}-${eTime}` : `${startDate}..${endDate}`;
+      markAction(`Blocco ${absType} ${op.name} (${rangeLbl})`, 'agenda', { focus_date: startDate });
+      return { ok: true, id, operator_name: op.name, start_date: startDate, end_date: endDate, start_time: sTime, end_time: eTime, type: absType };
     }
     if (args.action === 'delete_absence') {
       const aid = Number.parseInt(args.absence_id || '0', 10) || 0;

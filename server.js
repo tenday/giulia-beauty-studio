@@ -1806,15 +1806,23 @@ app.post('/api/admin/absences', requireAdmin, async (req, res, next) => {
     if (operatorId <= 0 || !isValidIsoDate(startDate) || !isValidIsoDate(endDate) || endDate < startDate) {
       return sendError(res, 'Seleziona operatore e intervallo date valido.', 422);
     }
-    const startTime = /^\d{2}:\d{2}$/.test(body.start_time || '') ? body.start_time : null;
-    const endTime = /^\d{2}:\d{2}$/.test(body.end_time || '') ? body.end_time : null;
+    const rawStart = String(body.start_time || '').trim();
+    const rawEnd = String(body.end_time || '').trim();
+    if ((rawStart && !rawEnd) || (!rawStart && rawEnd)) {
+      return sendError(res, 'Inserisci sia ora inizio sia ora fine, oppure lasciali vuoti per tutto il giorno.', 422);
+    }
+    const startTime = /^\d{2}:\d{2}$/.test(rawStart) ? rawStart : null;
+    const endTime = /^\d{2}:\d{2}$/.test(rawEnd) ? rawEnd : null;
+    if (startTime && endTime && endTime <= startTime) {
+      return sendError(res, "L'orario di fine blocco deve essere successivo a quello di inizio.", 422);
+    }
     const id = await store.createOperatorAbsence({
       operatorId,
       startDate,
       endDate,
       startTime,
       endTime,
-      type: String(body.type || 'ferie').trim().slice(0, 40),
+      type: String(body.type || 'occupato').trim().slice(0, 40),
       notes: String(body.notes || '').trim().slice(0, 290),
     });
     return res.status(201).json({ ok: true, id });

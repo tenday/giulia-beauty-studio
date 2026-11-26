@@ -929,6 +929,92 @@ body {
   border-radius: 6px;
 }
 
+.cal-busy-block {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  z-index: 3;
+  background: repeating-linear-gradient(
+    -45deg,
+    rgba(92, 26, 38, 0.14),
+    rgba(92, 26, 38, 0.14) 7px,
+    rgba(181, 88, 107, 0.1) 7px,
+    rgba(181, 88, 107, 0.1) 14px
+  );
+  border: 1px dashed rgba(115, 36, 51, 0.55);
+  border-left: 3.5px solid #5c1a26;
+  border-radius: 9px;
+  padding: 4px 8px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+  overflow: hidden;
+  backdrop-filter: blur(2px);
+}
+
+.cal-busy-block-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.cal-busy-block-title {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #4f1621;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cal-busy-block-note {
+  font-size: 0.63rem;
+  color: #6e3b42;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cal-busy-block-del {
+  flex-shrink: 0;
+  border: none;
+  background: rgba(255, 255, 255, 0.85);
+  color: #6b1d2b;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.cal-busy-block-del:hover {
+  background: #6b1d2b;
+  color: #ffffff;
+}
+
+.cal-absence-pill.is-clickable {
+  cursor: pointer;
+}
+
+.cal-absence-pill.is-clickable:hover {
+  filter: brightness(0.95);
+}
+
+.block-presets-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: -4px 0 12px;
+}
+
 .cal-day-col.is-closed {
   background: repeating-linear-gradient(
     -45deg,

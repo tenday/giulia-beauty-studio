@@ -1460,6 +1460,49 @@ async function runApiSuite() {
     assert.strictEqual(txDeleteRes.status, 200);
     assert.strictEqual(txDeleteRes.json.deleted_id, createdTxId);
 
+    // 20. Quick Busy Block (Occupato) hides blocked hours from public storefront booking
+    const busyBlockDate = '2026-12-24'; // Thursday (open 13:00-21:00)
+    const activeOpsList = (await req('GET', '/api/admin/operators')).json.operators.filter((o) => Number(o.active) !== 0);
+    const createdBlockIds = [];
+    for (const opItem of activeOpsList) {
+      const blkRes = await req('POST', '/api/admin/absences', {
+        operator_id: opItem.id,
+        type: 'occupato',
+        start_date: busyBlockDate,
+        end_date: busyBlockDate,
+        start_time: '13:00',
+        end_time: '14:00',
+        notes: 'Apro alle 14:00',
+      });
+      assert.strictEqual(blkRes.status, 201);
+      createdBlockIds.push(blkRes.json.id);
+    }
+
+    const blockedSlotsRes = await req('GET', `/api/public/slots?date=${busyBlockDate}&duration=45`);
+    assert.strictEqual(blockedSlotsRes.status, 200);
+    assert(!blockedSlotsRes.json.free_slots.includes('13:00'), '13:00 deve essere bloccato');
+    assert(!blockedSlotsRes.json.free_slots.includes('13:15'), '13:15 deve essere bloccato');
+    assert(blockedSlotsRes.json.free_slots.includes('14:00'), '14:00 deve restare prenotabile');
+
+    const tryBlockedBook = await req('POST', '/api/public/book', {
+      mode: 'booking',
+      appointment_date: busyBlockDate,
+      start_time: '13:15',
+      duration_minutes: 45,
+      services: [{ id: 'ci-srv-blk', name: 'Manicure', price: 25, duration: 45 }],
+      total_price: 25,
+      client_name: 'Test Blocco 1315',
+      client_phone: '+39 333 1110099',
+      payment_method: 'studio',
+      privacy_accepted: true,
+    });
+    assert.strictEqual(tryBlockedBook.status, 409);
+
+    for (const bid of createdBlockIds) {
+      const delBlk = await req('POST', '/api/admin/absences', { action: 'delete', id: bid });
+      assert.strictEqual(delBlk.status, 200);
+    }
+
     console.log('[CI] API Regression Suite OK');
   } finally {
     delete globalThis.__GBS_STRIPE_FETCH__;

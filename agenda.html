@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Montserrat:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="admin.css?v=29" />
+  <link rel="stylesheet" href="admin.css?v=30" />
 </head>
 <body>
 
@@ -169,6 +169,9 @@
           </div>
 
           <div class="calendar-view-controls">
+            <button type="button" class="btn-outline-sm" id="quickBlockTimeBtn" title="Segna una fascia oraria o un giorno come Occupato per bloccare le prenotazioni dal sito">
+              🔒 Blocca Orario
+            </button>
             <select id="calOperatorFilter" class="form-control form-control-sm" aria-label="Filtra per operatore">
               <option value="0">Tutti gli operatori</option>
             </select>
@@ -915,6 +918,7 @@
                 <div class="form-group">
                   <label for="absTypeSelect">Tipologia</label>
                   <select id="absTypeSelect" class="form-control">
+                    <option value="occupato">🔒 Occupato / Blocco Orario</option>
                     <option value="ferie">Ferie</option>
                     <option value="permesso">Permesso Orario</option>
                     <option value="malattia">Malattia</option>
@@ -1336,6 +1340,11 @@
 
       <form id="apptForm" class="admin-modal-body">
         <input type="hidden" id="apptIdInput" value="" />
+        <div id="apptSwitchToBlockWrap" style="margin-bottom:10px;display:flex;justify-content:flex-end;">
+          <button type="button" class="btn-outline-sm" id="switchApptToBlockBtn" title="Segna invece questa fascia oraria come Occupato (non prenotabile online)">
+            🔒 Invece blocca questo orario come Occupato
+          </button>
+        </div>
 
         <div id="apptExistingClientBar" class="appt-client-shortcut-bar" hidden>
           <div class="appt-client-shortcut-meta">
@@ -2079,6 +2088,73 @@
     </div>
   </div>
 
+  <!-- ====================================================================
+       MODAL: BLOCCA ORARIO / OCCUPATO (IMPEDISCE PRENOTAZIONI ONLINE)
+       ==================================================================== -->
+  <div id="blockTimeModal" class="admin-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="blockTimeModalTitle">
+    <div class="admin-modal-card">
+      <div class="admin-modal-header">
+        <div>
+          <span class="eyebrow">Disponibilità Agenda &amp; Sito</span>
+          <h3 id="blockTimeModalTitle">🔒 Blocca Orario (Occupato)</h3>
+        </div>
+        <button type="button" class="btn-close-modal" id="closeBlockTimeModalBtn">✕</button>
+      </div>
+      <form id="blockTimeForm" class="admin-modal-body">
+        <p class="muted-text" style="margin-top:0;">
+          Nella fascia bloccata le clienti <strong>non potranno prenotare dal sito</strong>. Puoi rimuovere il blocco in qualsiasi momento con un clic dall'agenda.
+        </p>
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="blockOperatorSelect">Operatore *</label>
+            <select id="blockOperatorSelect" class="form-control" required></select>
+          </div>
+          <div class="form-group">
+            <label for="blockDateInput">Giorno *</label>
+            <input type="date" id="blockDateInput" class="form-control" required />
+          </div>
+        </div>
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="blockStartTimeInput">Dalle ore</label>
+            <input type="time" id="blockStartTimeInput" class="form-control" step="900" value="13:00" />
+          </div>
+          <div class="form-group">
+            <label for="blockEndTimeInput">Alle ore</label>
+            <input type="time" id="blockEndTimeInput" class="form-control" step="900" value="14:00" />
+          </div>
+        </div>
+        <div class="block-presets-row">
+          <button type="button" class="btn-outline-sm js-block-preset-btn" data-preset="plus30">+30 min</button>
+          <button type="button" class="btn-outline-sm js-block-preset-btn" data-preset="plus60">+1 ora</button>
+          <button type="button" class="btn-outline-sm js-block-preset-btn" data-preset="plus120">+2 ore</button>
+          <button type="button" class="btn-outline-sm js-block-preset-btn" data-preset="morning">Mattina (08–13)</button>
+          <button type="button" class="btn-outline-sm js-block-preset-btn" data-preset="afternoon">Pomeriggio (13–18)</button>
+        </div>
+        <div class="form-row-2">
+          <div class="form-group">
+            <label class="inline-check-label" style="margin-top:6px;">
+              <input type="checkbox" id="blockAllDayCheck" />
+              <span>Blocca l'intera giornata</span>
+            </label>
+          </div>
+          <div class="form-group">
+            <label for="blockEndDateInput">Fino al giorno (opz., se più giorni)</label>
+            <input type="date" id="blockEndDateInput" class="form-control" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="blockNotesInput">Etichetta / Motivo (visibile solo a te in agenda)</label>
+          <input type="text" id="blockNotesInput" class="form-control" maxlength="200" placeholder="Es. Apro alle 14:00, Impegno personale, Commissione..." />
+        </div>
+        <div id="blockTimeAlert" class="admin-alert admin-alert-error" hidden></div>
+        <div class="admin-modal-footer">
+          <button type="submit" class="btn-primary-admin" id="saveBlockTimeBtn">🔒 Blocca Orario</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <div id="calContextMenu" class="cal-context-menu" role="menu" aria-label="Azioni rapide appuntamento" hidden></div>
   <div id="calNotePopover" class="cal-note-popover" role="dialog" aria-label="Note appuntamento" hidden></div>
   <div id="calToast" class="cal-toast" role="status" aria-live="polite" hidden></div>
@@ -2087,6 +2163,6 @@
   <script src="gbs-loader.js?v=1"></script>
   <script src="catalog.js?v=2"></script>
   <script src="morpho.js"></script>
-  <script src="admin.js?v=41"></script>
+  <script src="admin.js?v=42"></script>
 </body>
 </html>
