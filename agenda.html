@@ -6,12 +6,18 @@
   <title>Agenda &amp; Gestionale Completo — Giulia Beauty Studio</title>
   <meta name="robots" content="noindex, nofollow" />
   <link rel="icon" type="image/png" href="assets/favicon.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=1" />
+  <link rel="manifest" href="agenda-manifest.json?v=1" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Giulia Studio" />
+  <meta name="theme-color" content="#5A222B" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Montserrat:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="admin.css?v=31" />
+  <link rel="stylesheet" href="admin.css?v=32" />
 </head>
 <body>
 
@@ -250,6 +256,17 @@
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
               <button type="button" class="btn-outline-sm" id="inboxMarkAllReadBtn">✓ Segna tutte come lette</button>
               <button type="button" class="btn-outline-sm" id="inboxRefreshBtn">↻ Aggiorna</button>
+            </div>
+          </div>
+
+          <div class="push-notif-bar" id="pushNotifCard">
+            <div class="push-notif-info">
+              <strong class="push-notif-title">🔔 Notifiche Push sul Telefono</strong>
+              <span class="push-notif-status" id="pushNotifStatusText">Verifica disponibilità notifiche in corso...</span>
+            </div>
+            <div class="push-notif-actions">
+              <button type="button" class="btn-primary-admin" id="pushToggleBtn" disabled>🔔 Attiva Notifiche</button>
+              <button type="button" class="btn-outline-sm" id="pushTestBtn" hidden>Invia prova</button>
             </div>
           </div>
 
@@ -2199,6 +2216,6 @@
   <script src="gbs-loader.js?v=1"></script>
   <script src="catalog.js?v=2"></script>
   <script src="morpho.js"></script>
-  <script src="admin.js?v=44"></script>
+  <script src="admin.js?v=45"></script>
 </body>
 </html>

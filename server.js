@@ -53,6 +53,15 @@ const {
   formatShortItDate,
 } = require('./backend/jobs');
 const {
+  hashEndpoint,
+  getOrCreateVapidConfig,
+  listPushSubscriptions,
+  upsertPushSubscription,
+  removePushSubscription,
+  sendPushToAll,
+  notifyAdminsNewPublicBooking,
+} = require('./backend/webpush');
+const {
   SESSION_COOKIE_NAME,
   SESSION_TTL_HOURS,
   hashPassword,
@@ -754,6 +763,17 @@ app.post('/api/public/book', async (req, res, next) => {
     } catch {
       // ignore non-critical inbox marker failure
     }
+
+    // Send Web Push notification to subscribed admin devices (non-blocking)
+    notifyAdminsNewPublicBooking(store, {
+      appointmentId: created.appointmentId,
+      mode,
+      clientName,
+      servicesSummary,
+      appointmentDate,
+      startTime,
+      totalPrice,
+    }).catch(() => {});
 
     if (wantsStripeCheckout) {
       const origin = getRequestOrigin(req);
@@ -2506,6 +2526,80 @@ app.post('/api/admin/inbox/read', requireAdmin, async (req, res, next) => {
   }
 });
 
+/* ============================================================================
+   WEB PUSH NOTIFICATIONS (PWA / HOME SCREEN ADMIN ALERTS)
+   ============================================================================ */
+app.get('/api/admin/push/config', requireAdmin, async (_req, res, next) => {
+  try {
+    const store = getStore();
+    const cfg = await getOrCreateVapidConfig(store);
+    const subs = await listPushSubscriptions(store);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({
+      ok: true,
+      enabled: Boolean(cfg.enabled),
+      publicKey: cfg.enabled ? cfg.publicKey : '',
+      subscriptionsCount: subs.length,
+      subscriptions: subs.map((s) => ({
+        endpoint_hash: hashEndpoint(s.endpoint),
+        label: s.label || 'Dispositivo',
+        created_at: s.created_at,
+        updated_at: s.updated_at,
+      })),
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+app.post('/api/admin/push/subscribe', requireAdmin, async (req, res, next) => {
+  try {
+    const store = getStore();
+    const body = req.body || {};
+    const subscription = body.subscription || body;
+    const label = String(body.label || '').trim();
+    const userAgent = String(req.headers['user-agent'] || '').slice(0, 180);
+    const saved = await upsertPushSubscription(store, { subscription, label, userAgent });
+    return res.status(201).json({ ok: true, ...saved });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+app.post('/api/admin/push/unsubscribe', requireAdmin, async (req, res, next) => {
+  try {
+    const store = getStore();
+    const endpoint = String((req.body && req.body.endpoint) || '').trim();
+    const result = await removePushSubscription(store, endpoint);
+    return res.json({ ok: true, ...result });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+app.post('/api/admin/push/test', requireAdmin, async (req, res, next) => {
+  try {
+    const store = getStore();
+    const onlyEndpoint = String((req.body && req.body.endpoint) || '').trim();
+    const result = await sendPushToAll(
+      store,
+      {
+        title: 'Giulia Beauty Studio ✨',
+        body: 'Le notifiche push sono attive! Riceverai subito un avviso per ogni nuova prenotazione dal sito.',
+        icon: '/assets/icon-192.png',
+        badge: '/assets/icon-192.png',
+        tag: 'gbs-push-test',
+        url: '/agenda.html?view=inbox',
+        timestamp: Date.now(),
+      },
+      { onlyEndpoint }
+    );
+    return res.json({ ok: true, ...result });
+  } catch (err) {
+    return next(err);
+  }
+});
+
 app.get('/api/admin/backup/status', requireAdmin, async (req, res, next) => {
   try {
     const store = getStore();
@@ -3316,6 +3410,18 @@ app.post('/api/admin/catalog', requireAdmin, async (req, res, next) => {
 /* ============================================================================
    STATIC FRONTEND & GLOBAL API ERROR HANDLER
    ============================================================================ */
+app.get('/sw.js', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  res.setHeader('Service-Worker-Allowed', '/');
+  res.sendFile(path.join(ROOT_DIR, 'sw.js'));
+});
+
+app.get('/agenda-manifest.json', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-cache');
+  res.type('application/manifest+json');
+  res.sendFile(path.join(ROOT_DIR, 'agenda-manifest.json'));
+});
+
 app.use(express.static(ROOT_DIR, { extensions: ['html'] }));
 
 app.use('/api', (err, _req, res, _next) => {

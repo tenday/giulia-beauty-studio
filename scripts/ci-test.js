@@ -1538,6 +1538,43 @@ async function runApiSuite() {
     assert.strictEqual(markAllRes.status, 200);
     assert.strictEqual(markAllRes.json.counts.unread, 0);
 
+    // 22. PWA Manifest, Service Worker & Web Push API
+    process.env.GBS_DISABLE_PUSH = '1';
+    const manifestRes = await fetch(`${baseUrl}/agenda-manifest.json`);
+    assert.strictEqual(manifestRes.status, 200);
+    const manifestJson = await manifestRes.json();
+    assert.strictEqual(manifestJson.display, 'standalone');
+    assert(Array.isArray(manifestJson.icons) && manifestJson.icons.length >= 2);
+
+    const swRes = await fetch(`${baseUrl}/sw.js`);
+    assert.strictEqual(swRes.status, 200);
+    const swText = await swRes.text();
+    assert(swText.includes("addEventListener('push'"), 'sw.js deve gestire evento push');
+
+    const pushCfgRes = await req('GET', '/api/admin/push/config');
+    assert.strictEqual(pushCfgRes.status, 200);
+    assert.strictEqual(pushCfgRes.json.enabled, true);
+    assert(typeof pushCfgRes.json.publicKey === 'string' && pushCfgRes.json.publicKey.length > 20);
+
+    const fakeEndpoint = 'https://fcm.googleapis.com/fcm/send/ci-test-device-endpoint-001';
+    const pushSubRes = await req('POST', '/api/admin/push/subscribe', {
+      subscription: {
+        endpoint: fakeEndpoint,
+        keys: { p256dh: 'BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U', auth: 'tBHItJI5svbpez7KI4CCXg' },
+      },
+      label: 'iPhone Giulia CI',
+    });
+    assert.strictEqual(pushSubRes.status, 201);
+    assert.strictEqual(pushSubRes.json.total, 1);
+
+    const pushTestRes = await req('POST', '/api/admin/push/test', { endpoint: fakeEndpoint });
+    assert.strictEqual(pushTestRes.status, 200);
+    assert.strictEqual(pushTestRes.json.sent, 1);
+
+    const pushUnsubRes = await req('POST', '/api/admin/push/unsubscribe', { endpoint: fakeEndpoint });
+    assert.strictEqual(pushUnsubRes.status, 200);
+    assert.strictEqual(pushUnsubRes.json.total, 0);
+
     console.log('[CI] API Regression Suite OK');
   } finally {
     delete globalThis.__GBS_STRIPE_FETCH__;

@@ -630,6 +630,17 @@ async function refreshAllData() {
   CAL_UI.lastCalendarSyncAt = Date.now();
   CAL_UI.lastCalendarSyncLabel = formatSyncClockLabel(new Date());
   updateAutoRefreshBadgeUi('idle');
+  initAdminPushNotifications();
+  if (!window.__GBS_INITIAL_VIEW_APPLIED__) {
+    window.__GBS_INITIAL_VIEW_APPLIED__ = true;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const reqView = params.get('view');
+      if (reqView === 'inbox') {
+        switchAdminView('inbox');
+      }
+    } catch {}
+  }
 }
 
 async function loadOperators({ silentLoader = false } = {}) {
@@ -9648,4 +9659,240 @@ function initCatalogControls() {
       }
     }
   });
+}
+
+/* ==========================================================================
+   WEB PUSH NOTIFICATIONS (PWA / HOME SCREEN)
+   ========================================================================== */
+const PUSH_UI = {
+  initialized: false,
+  swReg: null,
+  vapidPublicKey: '',
+  currentSubscription: null,
+  subscriptionsCount: 0,
+  busy: false,
+};
+
+function urlBase64ToUint8Array(base64String) {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = window.atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; i += 1) {
+    outputArray[i] = rawData.charCodeAt(i);
+  }
+  return outputArray;
+}
+
+function isIosDevice() {
+  const ua = navigator.userAgent || '';
+  return /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+
+function isStandalonePwa() {
+  return (
+    window.navigator.standalone === true ||
+    (typeof window.matchMedia === 'function' && window.matchMedia('(display-mode: standalone)').matches)
+  );
+}
+
+function renderPushUiState(customMessage = '') {
+  const card = document.getElementById('pushNotifCard');
+  const statusEl = document.getElementById('pushNotifStatusText');
+  const toggleBtn = document.getElementById('pushToggleBtn');
+  const testBtn = document.getElementById('pushTestBtn');
+  if (!card || !statusEl || !toggleBtn || !testBtn) return;
+
+  const supportsSw = 'serviceWorker' in navigator;
+  const supportsPush = 'PushManager' in window && 'Notification' in window;
+
+  if (customMessage) {
+    statusEl.textContent = customMessage;
+  }
+
+  if (isIosDevice() && !isStandalonePwa()) {
+    card.classList.remove('is-active');
+    statusEl.textContent =
+      'Su iPhone/iPad aggiungi prima il gestionale alla schermata Home (Condividi □↑ → «Aggiungi alla schermata Home»), poi aprilo dall’icona con il logo per attivare le notifiche.';
+    toggleBtn.disabled = true;
+    toggleBtn.textContent = '📲 Apri da Schermata Home';
+    testBtn.hidden = true;
+    return;
+  }
+
+  if (!supportsSw || !supportsPush) {
+    card.classList.remove('is-active');
+    statusEl.textContent = 'Questo browser non supporta le notifiche push. Apri il gestionale da Safari (Schermata Home) o Chrome.';
+    toggleBtn.disabled = true;
+    toggleBtn.textContent = 'Non supportato';
+    testBtn.hidden = true;
+    return;
+  }
+
+  if (!PUSH_UI.vapidPublicKey) {
+    card.classList.remove('is-active');
+    statusEl.textContent = 'Configurazione push non ancora disponibile sul server.';
+    toggleBtn.disabled = true;
+    toggleBtn.textContent = '🔔 Attiva Notifiche';
+    testBtn.hidden = true;
+    return;
+  }
+
+  if (Notification.permission === 'denied') {
+    card.classList.remove('is-active');
+    statusEl.textContent = 'Notifiche bloccate nelle impostazioni del dispositivo/browser. Riabilitale dalle Impostazioni per riceverle.';
+    toggleBtn.disabled = true;
+    toggleBtn.textContent = '🔕 Bloccate';
+    testBtn.hidden = true;
+    return;
+  }
+
+  if (PUSH_UI.currentSubscription) {
+    card.classList.add('is-active');
+    const devCount = Math.max(1, Number(PUSH_UI.subscriptionsCount || 1));
+    statusEl.textContent =
+      devCount > 1
+        ? `Attive su questo dispositivo (${devCount} dispositivi collegati). Riceverai subito un avviso per ogni prenotazione dal sito.`
+        : 'Attive su questo dispositivo ✓ Riceverai subito un avviso appena arriva una prenotazione dal sito.';
+    toggleBtn.disabled = PUSH_UI.busy;
+    toggleBtn.className = 'btn-outline-sm';
+    toggleBtn.textContent = PUSH_UI.busy ? 'Attendere...' : '🔕 Disattiva su questo dispositivo';
+    testBtn.hidden = false;
+    testBtn.disabled = PUSH_UI.busy;
+  } else {
+    card.classList.remove('is-active');
+    statusEl.textContent = 'Attiva gli avvisi istantanei su questo dispositivo per ogni nuova prenotazione ricevuta dal sito.';
+    toggleBtn.disabled = PUSH_UI.busy;
+    toggleBtn.className = 'btn-primary-admin';
+    toggleBtn.textContent = PUSH_UI.busy ? 'Attivazione...' : '🔔 Attiva Notifiche';
+    testBtn.hidden = true;
+  }
+}
+
+async function initAdminPushNotifications() {
+  if (PUSH_UI.initialized) return;
+  PUSH_UI.initialized = true;
+
+  const toggleBtn = document.getElementById('pushToggleBtn');
+  const testBtn = document.getElementById('pushTestBtn');
+  if (toggleBtn) {
+    toggleBtn.addEventListener('click', () => {
+      togglePushSubscription();
+    });
+  }
+  if (testBtn) {
+    testBtn.addEventListener('click', () => {
+      sendTestPushNotification();
+    });
+  }
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('message', (event) => {
+      if (event.data && event.data.type === 'GBS_OPEN_INBOX') {
+        switchAdminView('inbox');
+        loadInboxData({ silentLoader: true }).then(() => renderInboxView()).catch(() => {});
+      }
+    });
+  }
+
+  try {
+    const cfg = await apiFetch('admin/push/config', { method: 'GET', silentLoader: true });
+    PUSH_UI.vapidPublicKey = cfg.publicKey || '';
+    PUSH_UI.subscriptionsCount = Number(cfg.subscriptionsCount || 0);
+  } catch {
+    PUSH_UI.vapidPublicKey = '';
+  }
+
+  if ('serviceWorker' in navigator) {
+    try {
+      PUSH_UI.swReg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+      if ('PushManager' in window && PUSH_UI.swReg?.pushManager) {
+        const existingSub = await PUSH_UI.swReg.pushManager.getSubscription();
+        PUSH_UI.currentSubscription = existingSub || null;
+        // Re-sync existing subscription silently with backend so it's always registered
+        if (existingSub && PUSH_UI.vapidPublicKey) {
+          apiFetch('admin/push/subscribe', {
+            method: 'POST',
+            silentLoader: true,
+            body: JSON.stringify({ subscription: existingSub.toJSON() }),
+          }).catch(() => {});
+        }
+      }
+    } catch {
+      PUSH_UI.swReg = null;
+    }
+  }
+
+  renderPushUiState();
+}
+
+async function togglePushSubscription() {
+  if (PUSH_UI.busy) return;
+  PUSH_UI.busy = true;
+  renderPushUiState();
+
+  try {
+    if (!PUSH_UI.swReg && 'serviceWorker' in navigator) {
+      PUSH_UI.swReg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+    }
+    if (!PUSH_UI.swReg?.pushManager) {
+      throw new Error('Service Worker non disponibile su questo dispositivo.');
+    }
+
+    if (PUSH_UI.currentSubscription) {
+      const endpoint = PUSH_UI.currentSubscription.endpoint;
+      await PUSH_UI.currentSubscription.unsubscribe().catch(() => {});
+      const res = await apiFetch('admin/push/unsubscribe', {
+        method: 'POST',
+        body: JSON.stringify({ endpoint }),
+      });
+      PUSH_UI.currentSubscription = null;
+      PUSH_UI.subscriptionsCount = Number(res.total || 0);
+      showAgendaToast('Notifiche push disattivate su questo dispositivo.');
+    } else {
+      const permission = await Notification.requestPermission();
+      if (permission !== 'granted') {
+        showAgendaToast('Permesso notifiche non concesso.', 'error');
+        return;
+      }
+      const sub = await PUSH_UI.swReg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(PUSH_UI.vapidPublicKey),
+      });
+      const res = await apiFetch('admin/push/subscribe', {
+        method: 'POST',
+        body: JSON.stringify({ subscription: sub.toJSON() }),
+      });
+      PUSH_UI.currentSubscription = sub;
+      PUSH_UI.subscriptionsCount = Number(res.total || 1);
+      showAgendaToast('Notifiche push attivate! ✓');
+    }
+  } catch (err) {
+    showAgendaToast(err.message || 'Errore configurazione notifiche push', 'error');
+  } finally {
+    PUSH_UI.busy = false;
+    renderPushUiState();
+  }
+}
+
+async function sendTestPushNotification() {
+  if (PUSH_UI.busy || !PUSH_UI.currentSubscription) return;
+  PUSH_UI.busy = true;
+  renderPushUiState();
+  try {
+    const res = await apiFetch('admin/push/test', {
+      method: 'POST',
+      body: JSON.stringify({ endpoint: PUSH_UI.currentSubscription.endpoint }),
+    });
+    if (res.sent > 0) {
+      showAgendaToast('Notifica di prova inviata! Controlla il telefono 🔔');
+    } else {
+      showAgendaToast('Nessuna notifica recapitata: prova a disattivare e riattivare.', 'error');
+    }
+  } catch (err) {
+    showAgendaToast(err.message || 'Errore invio notifica di prova', 'error');
+  } finally {
+    PUSH_UI.busy = false;
+    renderPushUiState();
+  }
 }

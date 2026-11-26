@@ -4440,3 +4440,50 @@ body {
   font-size: 0.76rem;
   color: var(--ink-soft);
 }
+
+/* ==========================================================================
+   WEB PUSH NOTIFICATION BAR (INBOX VIEW)
+   ========================================================================== */
+.push-notif-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 13px 16px;
+  margin-bottom: 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(181, 97, 114, 0.24);
+  background: linear-gradient(135deg, #fff8f9 0%, #fcf2f4 100%);
+}
+
+.push-notif-bar.is-active {
+  border-color: rgba(45, 138, 86, 0.28);
+  background: linear-gradient(135deg, #f5fbf7 0%, #eef8f2 100%);
+}
+
+.push-notif-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1 1 260px;
+}
+
+.push-notif-title {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.push-notif-status {
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+  line-height: 1.4;
+}
+
+.push-notif-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}

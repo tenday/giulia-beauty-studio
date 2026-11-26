@@ -1,0 +1,33 @@
+{
+  "id": "/agenda.html",
+  "name": "Giulia Beauty Studio — Gestionale",
+  "short_name": "Giulia Studio",
+  "description": "Agenda appuntamenti, Casella di Posta e CRM di Giulia Beauty Studio.",
+  "lang": "it-IT",
+  "start_url": "/agenda.html",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FCF7F8",
+  "theme_color": "#5A222B",
+  "icons": [
+    {
+      "src": "/assets/icon-192.png?v=1",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/icon-512.png?v=1",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/icon-maskable-512.png?v=1",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
