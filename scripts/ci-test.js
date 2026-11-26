@@ -1503,11 +1503,26 @@ async function runApiSuite() {
       assert.strictEqual(delBlk.status, 200);
     }
 
-    // 21. Admin Inbox (Casella di Posta nuove prenotazioni & stato letto/non letto)
+    // 21. Admin Inbox (solo prenotazioni dal sito pubblico, nessuna prenotazione manuale admin)
+    const adminManualAppt = await req('POST', '/api/admin/appointments', {
+      action: 'create',
+      client_name: 'Cliente Manuale Agenda',
+      client_phone: '+39 333 5554433',
+      appointment_date: '2026-12-23',
+      start_time: '10:00',
+      duration_minutes: 45,
+      services_summary: 'Manicure',
+      total_price: 25,
+      status: 'confirmed',
+    });
+    assert.strictEqual(adminManualAppt.status, 201);
+
     const inboxInitRes = await req('GET', '/api/admin/inbox');
     assert.strictEqual(inboxInitRes.status, 200);
     assert.strictEqual(inboxInitRes.json.ok, true);
     assert(Array.isArray(inboxInitRes.json.items) && inboxInitRes.json.items.length > 0);
+    assert(inboxInitRes.json.items.every((i) => i.is_public === true), 'La posta deve contenere solo prenotazioni dal sito');
+    assert(!inboxInitRes.json.items.some((i) => Number(i.id) === Number(adminManualAppt.json.id)), 'Gli appuntamenti inseriti in agenda non devono finire nella posta');
     const firstInboxItem = inboxInitRes.json.items[0];
     assert.strictEqual(firstInboxItem.is_unread, true);
 

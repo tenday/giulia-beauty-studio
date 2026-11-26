@@ -8330,11 +8330,9 @@ function updateInboxBadge() {
   const elAll = document.getElementById('inboxCountAll');
   const elUnread = document.getElementById('inboxCountUnread');
   const elPending = document.getElementById('inboxCountPending');
-  const elWeb = document.getElementById('inboxCountWebsite');
   if (elAll) elAll.textContent = String(c.total || 0);
   if (elUnread) elUnread.textContent = String(c.unread || 0);
   if (elPending) elPending.textContent = String(c.pending || 0);
-  if (elWeb) elWeb.textContent = String(c.website || 0);
 }
 
 async function markInboxItemReadState(action, id = 0) {
@@ -8366,7 +8364,6 @@ function renderInboxView() {
   const filtered = (STATE.inboxItems || []).filter((item) => {
     if (filter === 'unread' && !item.is_unread) return false;
     if (filter === 'pending' && item.status !== 'pending') return false;
-    if (filter === 'website' && !item.is_public) return false;
     if (q) {
       const hay = `${item.client_name} ${item.client_phone} ${item.services_summary} ${item.booking_code} ${item.notes} ${item.appointment_date}`.toLowerCase();
       if (!hay.includes(q)) return false;
@@ -8377,10 +8374,10 @@ function renderInboxView() {
   if (filtered.length === 0) {
     const emptyMsg =
       filter === 'unread'
-        ? 'Nessuna nuova notifica non letta. Tutto aggiornato! ✨'
+        ? 'Nessuna nuova prenotazione non letta dal sito. Tutto aggiornato! ✨'
         : filter === 'pending'
-        ? 'Nessuna richiesta in attesa di conferma al momento. ✓'
-        : 'Nessun appuntamento o richiesta trovata con i filtri correnti.';
+        ? 'Nessuna richiesta dal sito in attesa di conferma. ✓'
+        : 'Casella di posta vuota — qui appariranno in tempo reale solo le nuove prenotazioni ricevute dal sito.';
     container.innerHTML = `<div class="muted-text" style="padding:26px;text-align:center;">${emptyMsg}</div>`;
     return;
   }

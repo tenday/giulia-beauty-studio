@@ -2383,6 +2383,7 @@ async function buildAdminInboxPayload(store) {
   const markAllBefore = state.mark_all_before;
 
   const sorted = (allAppts || [])
+    .filter((a) => publicSet.has(Number(a.id)))
     .slice()
     .sort((a, b) => {
       const ca = String(a.created_at || '');
@@ -2394,38 +2395,29 @@ async function buildAdminInboxPayload(store) {
 
   let unreadCount = 0;
   let pendingCount = 0;
-  let websiteCount = 0;
   let badgeCount = 0;
 
   const items = sorted.map((a) => {
     const id = Number(a.id);
     const createdAt = String(a.created_at || '');
-    const isPublic =
-      publicSet.has(id) ||
-      Boolean(a.stripe_session_id) ||
-      Boolean(a.paypal_order_id) ||
-      a.status === 'pending' ||
-      a.mode === 'voucher';
+    const isPublic = true;
     const isReadByCutoff = Boolean(markAllBefore && createdAt && createdAt <= markAllBefore);
     const isRead = !unreadOverrideSet.has(id) && (readSet.has(id) || isReadByCutoff);
     const isUnread = !isRead;
 
     if (isUnread) unreadCount += 1;
     if (a.status === 'pending') pendingCount += 1;
-    if (isPublic) websiteCount += 1;
     if (isUnread || a.status === 'pending') badgeCount += 1;
 
-    let subject = 'Nuovo appuntamento in agenda';
+    let subject = 'Nuova prenotazione ricevuta dal sito';
     if (a.mode === 'voucher') {
-      subject = 'Nuova richiesta Voucher / Gift Card';
+      subject = 'Nuova richiesta Voucher / Gift Card dal sito';
     } else if (a.status === 'pending') {
-      subject = isPublic ? 'Nuova richiesta appuntamento dal sito' : 'Appuntamento in attesa di conferma';
+      subject = 'Nuova richiesta appuntamento dal sito';
     } else if (a.status === 'cancelled') {
-      subject = 'Appuntamento annullato';
+      subject = 'Prenotazione dal sito annullata';
     } else if (a.payment_status === 'paid' && (a.payment_method === 'stripe_online' || a.payment_method === 'paypal_online')) {
       subject = 'Nuovo appuntamento pagato online';
-    } else if (isPublic) {
-      subject = 'Nuova prenotazione ricevuta dal sito';
     }
 
     return {
@@ -2462,7 +2454,7 @@ async function buildAdminInboxPayload(store) {
       total: items.length,
       unread: unreadCount,
       pending: pendingCount,
-      website: websiteCount,
+      website: items.length,
       badge: badgeCount,
     },
   };
