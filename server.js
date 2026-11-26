@@ -743,6 +743,18 @@ app.post('/api/public/book', async (req, res, next) => {
       userAgent: String(req.headers['user-agent'] || '').slice(0, 250),
     });
 
+    // Track public website booking ID in inbox_state (non-blocking)
+    try {
+      const inboxRaw = (await store.getStudioSetting('inbox_state')) || {};
+      const nextState = normalizeInboxState(inboxRaw);
+      const pubSet = new Set(nextState.public_booking_ids);
+      pubSet.add(Number(created.appointmentId));
+      nextState.public_booking_ids = Array.from(pubSet).slice(-400);
+      await store.saveStudioSetting('inbox_state', nextState);
+    } catch {
+      // ignore non-critical inbox marker failure
+    }
+
     if (wantsStripeCheckout) {
       const origin = getRequestOrigin(req);
       const codeParam = encodeURIComponent(created.bookingCode);
@@ -2344,6 +2356,163 @@ function readServerBackupStatusFile() {
     return null;
   }
 }
+
+function normalizeInboxState(raw = {}) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const toIdArr = (arr) =>
+    Array.isArray(arr)
+      ? Array.from(new Set(arr.map((x) => Number(x)).filter((n) => Number.isInteger(n) && n > 0))).slice(-500)
+      : [];
+  return {
+    read_ids: toIdArr(src.read_ids),
+    explicit_unread_ids: toIdArr(src.explicit_unread_ids),
+    public_booking_ids: toIdArr(src.public_booking_ids),
+    mark_all_before: typeof src.mark_all_before === 'string' && src.mark_all_before.trim() ? src.mark_all_before.trim() : '',
+  };
+}
+
+async function buildAdminInboxPayload(store) {
+  const [allAppts, rawInboxState] = await Promise.all([
+    store.listAppointments({ startDate: '', endDate: '', status: '', clientId: 0 }),
+    store.getStudioSetting('inbox_state'),
+  ]);
+  const state = normalizeInboxState(rawInboxState || {});
+  const readSet = new Set(state.read_ids);
+  const unreadOverrideSet = new Set(state.explicit_unread_ids);
+  const publicSet = new Set(state.public_booking_ids);
+  const markAllBefore = state.mark_all_before;
+
+  const sorted = (allAppts || [])
+    .slice()
+    .sort((a, b) => {
+      const ca = String(a.created_at || '');
+      const cb = String(b.created_at || '');
+      if (cb !== ca) return cb.localeCompare(ca);
+      return Number(b.id || 0) - Number(a.id || 0);
+    })
+    .slice(0, 120);
+
+  let unreadCount = 0;
+  let pendingCount = 0;
+  let websiteCount = 0;
+  let badgeCount = 0;
+
+  const items = sorted.map((a) => {
+    const id = Number(a.id);
+    const createdAt = String(a.created_at || '');
+    const isPublic =
+      publicSet.has(id) ||
+      Boolean(a.stripe_session_id) ||
+      Boolean(a.paypal_order_id) ||
+      a.status === 'pending' ||
+      a.mode === 'voucher';
+    const isReadByCutoff = Boolean(markAllBefore && createdAt && createdAt <= markAllBefore);
+    const isRead = !unreadOverrideSet.has(id) && (readSet.has(id) || isReadByCutoff);
+    const isUnread = !isRead;
+
+    if (isUnread) unreadCount += 1;
+    if (a.status === 'pending') pendingCount += 1;
+    if (isPublic) websiteCount += 1;
+    if (isUnread || a.status === 'pending') badgeCount += 1;
+
+    let subject = 'Nuovo appuntamento in agenda';
+    if (a.mode === 'voucher') {
+      subject = 'Nuova richiesta Voucher / Gift Card';
+    } else if (a.status === 'pending') {
+      subject = isPublic ? 'Nuova richiesta appuntamento dal sito' : 'Appuntamento in attesa di conferma';
+    } else if (a.status === 'cancelled') {
+      subject = 'Appuntamento annullato';
+    } else if (a.payment_status === 'paid' && (a.payment_method === 'stripe_online' || a.payment_method === 'paypal_online')) {
+      subject = 'Nuovo appuntamento pagato online';
+    } else if (isPublic) {
+      subject = 'Nuova prenotazione ricevuta dal sito';
+    }
+
+    return {
+      id,
+      booking_code: a.booking_code || '',
+      client_id: Number(a.client_id || 0),
+      client_name: a.client_name || 'Cliente',
+      client_phone: a.client_phone || '',
+      client_email: a.client_email || '',
+      operator_id: Number(a.operator_id || 0),
+      operator_name: a.operator_name || 'Giulia',
+      appointment_date: a.appointment_date || '',
+      start_time: String(a.start_time || '').slice(0, 5),
+      duration_minutes: Number(a.duration_minutes || 60),
+      services_summary: a.services_summary || 'Trattamento',
+      total_price: Number(a.total_price || 0),
+      mode: a.mode || 'booking',
+      status: a.status || 'confirmed',
+      payment_status: a.payment_status || 'unpaid',
+      payment_method: a.payment_method || 'studio',
+      paid_amount: Number(a.paid_amount || 0),
+      notes: a.notes || '',
+      created_at: createdAt,
+      is_public: isPublic,
+      is_read: isRead,
+      is_unread: isUnread,
+      subject,
+    };
+  });
+
+  return {
+    items,
+    counts: {
+      total: items.length,
+      unread: unreadCount,
+      pending: pendingCount,
+      website: websiteCount,
+      badge: badgeCount,
+    },
+  };
+}
+
+app.get('/api/admin/inbox', requireAdmin, async (req, res, next) => {
+  try {
+    const payload = await buildAdminInboxPayload(getStore());
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ ok: true, ...payload });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+app.post('/api/admin/inbox/read', requireAdmin, async (req, res, next) => {
+  try {
+    const store = getStore();
+    const body = req.body || {};
+    const action = String(body.action || 'mark_read').trim().toLowerCase();
+    const state = normalizeInboxState((await store.getStudioSetting('inbox_state')) || {});
+
+    if (action === 'mark_all_read') {
+      state.mark_all_before = formatRomeNow();
+      state.explicit_unread_ids = [];
+    } else if (action === 'mark_read') {
+      const id = Number.parseInt(String(body.id || '0'), 10) || 0;
+      if (id <= 0) return sendError(res, 'ID notifica non valido.', 422);
+      const readSet = new Set(state.read_ids);
+      readSet.add(id);
+      state.read_ids = Array.from(readSet).slice(-500);
+      state.explicit_unread_ids = state.explicit_unread_ids.filter((x) => x !== id);
+    } else if (action === 'mark_unread') {
+      const id = Number.parseInt(String(body.id || '0'), 10) || 0;
+      if (id <= 0) return sendError(res, 'ID notifica non valido.', 422);
+      state.read_ids = state.read_ids.filter((x) => x !== id);
+      const uSet = new Set(state.explicit_unread_ids);
+      uSet.add(id);
+      state.explicit_unread_ids = Array.from(uSet).slice(-500);
+    } else {
+      return sendError(res, 'Azione posta non supportata.', 400);
+    }
+
+    await store.saveStudioSetting('inbox_state', state);
+    const payload = await buildAdminInboxPayload(store);
+    return res.json({ ok: true, ...payload });
+  } catch (err) {
+    return next(err);
+  }
+});
 
 app.get('/api/admin/backup/status', requireAdmin, async (req, res, next) => {
   try {

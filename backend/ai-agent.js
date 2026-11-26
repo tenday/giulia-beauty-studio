@@ -26,6 +26,7 @@ const { normalizePhone, isValidIsoDate, formatRomeNow } = require('./helpers');
 const ALLOWED_APPT_STATUSES = ['pending', 'confirmed', 'completed', 'cancelled'];
 const ALLOWED_ADMIN_VIEWS = [
   'agenda',
+  'inbox',
   'clients',
   'inventory',
   'messages',

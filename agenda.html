@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Montserrat:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="admin.css?v=30" />
+  <link rel="stylesheet" href="admin.css?v=31" />
 </head>
 <body>
 
@@ -61,6 +61,13 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2.5"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
             </span>
             <span class="admin-tab-label">Agenda</span>
+          </button>
+          <button type="button" class="admin-tab-btn" data-view="inbox" role="tab" aria-selected="false">
+            <span class="admin-tab-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>
+            </span>
+            <span class="admin-tab-label">Posta</span>
+            <span class="tab-mini-badge" id="inboxNavBadge" hidden>0</span>
           </button>
           <button type="button" class="admin-tab-btn" data-view="clients" role="tab" aria-selected="false">
             <span class="admin-tab-ico" aria-hidden="true">
@@ -228,6 +235,36 @@
         </div>
 
         <div id="calendarContainer" class="calendar-surface" tabindex="0" aria-label="Calendario appuntamenti scorrevole"></div>
+      </section>
+
+      <!-- ================================================================
+           VIEW 1B: CASELLA DI POSTA (NUOVI APPUNTAMENTI & RICHIESTE)
+           ================================================================ -->
+      <section id="viewInbox" class="admin-view" hidden>
+        <div class="clients-table-card" style="padding:18px 20px;">
+          <div class="insights-section-head" style="padding:0 0 12px;margin-bottom:12px;border-bottom:1px solid var(--border);">
+            <div>
+              <h3>📥 Casella di Posta — Nuovi Appuntamenti &amp; Richieste</h3>
+              <p class="muted-text" style="margin:2px 0 0;">Tutti gli appuntamenti richiesti dal sito o fissati di recente, ordinati dal più nuovo, con conferma e azioni in 1 clic.</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <button type="button" class="btn-outline-sm" id="inboxMarkAllReadBtn">✓ Segna tutte come lette</button>
+              <button type="button" class="btn-outline-sm" id="inboxRefreshBtn">↻ Aggiorna</button>
+            </div>
+          </div>
+
+          <div class="inbox-toolbar">
+            <div class="inbox-filter-pills" id="inboxFilterPills">
+              <button type="button" class="inbox-filter-pill active" data-inbox-filter="all">Tutte (<span id="inboxCountAll">0</span>)</button>
+              <button type="button" class="inbox-filter-pill" data-inbox-filter="unread">Non lette (<span id="inboxCountUnread">0</span>)</button>
+              <button type="button" class="inbox-filter-pill" data-inbox-filter="pending">Da confermare (<span id="inboxCountPending">0</span>)</button>
+              <button type="button" class="inbox-filter-pill" data-inbox-filter="website">Dal sito (<span id="inboxCountWebsite">0</span>)</button>
+            </div>
+            <input type="search" id="inboxSearchInput" class="form-control form-control-sm" placeholder="🔍 Cerca cliente, servizio o codice..." style="max-width:260px;" />
+          </div>
+
+          <div id="inboxListContainer" class="inbox-list"></div>
+        </div>
       </section>
 
       <!-- ================================================================
@@ -2163,6 +2200,6 @@
   <script src="gbs-loader.js?v=1"></script>
   <script src="catalog.js?v=2"></script>
   <script src="morpho.js"></script>
-  <script src="admin.js?v=42"></script>
+  <script src="admin.js?v=43"></script>
 </body>
 </html>

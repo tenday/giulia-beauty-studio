@@ -1503,6 +1503,26 @@ async function runApiSuite() {
       assert.strictEqual(delBlk.status, 200);
     }
 
+    // 21. Admin Inbox (Casella di Posta nuove prenotazioni & stato letto/non letto)
+    const inboxInitRes = await req('GET', '/api/admin/inbox');
+    assert.strictEqual(inboxInitRes.status, 200);
+    assert.strictEqual(inboxInitRes.json.ok, true);
+    assert(Array.isArray(inboxInitRes.json.items) && inboxInitRes.json.items.length > 0);
+    const firstInboxItem = inboxInitRes.json.items[0];
+    assert.strictEqual(firstInboxItem.is_unread, true);
+
+    const markReadRes = await req('POST', '/api/admin/inbox/read', { action: 'mark_read', id: firstInboxItem.id });
+    assert.strictEqual(markReadRes.status, 200);
+    assert.strictEqual(markReadRes.json.items.find((i) => i.id === firstInboxItem.id).is_read, true);
+
+    const markUnreadRes = await req('POST', '/api/admin/inbox/read', { action: 'mark_unread', id: firstInboxItem.id });
+    assert.strictEqual(markUnreadRes.status, 200);
+    assert.strictEqual(markUnreadRes.json.items.find((i) => i.id === firstInboxItem.id).is_unread, true);
+
+    const markAllRes = await req('POST', '/api/admin/inbox/read', { action: 'mark_all_read' });
+    assert.strictEqual(markAllRes.status, 200);
+    assert.strictEqual(markAllRes.json.counts.unread, 0);
+
     console.log('[CI] API Regression Suite OK');
   } finally {
     delete globalThis.__GBS_STRIPE_FETCH__;

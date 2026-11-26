@@ -65,6 +65,9 @@ const STATE = {
     notes: 'Affitto mensile indicativo circa 400 €',
   },
   backupStatus: null,
+  inboxItems: [],
+  inboxCounts: { total: 0, unread: 0, pending: 0, website: 0, badge: 0 },
+  inboxFilter: 'all',
   insights: null,
   geminiEnabled: false,
   aiProvider: 'local',
@@ -610,6 +613,7 @@ async function refreshAllData() {
     loadAdminUsers(),
     loadInsights(),
     loadBackupStatus(),
+    loadInboxData({ silentLoader: true }),
   ]);
   updateKpis();
   renderSmartAssistBar();
@@ -622,6 +626,7 @@ async function refreshAllData() {
   renderCatalogView();
   renderInsightsView();
   renderSettingsView();
+  renderInboxView();
   CAL_UI.lastCalendarSyncAt = Date.now();
   CAL_UI.lastCalendarSyncLabel = formatSyncClockLabel(new Date());
   updateAutoRefreshBadgeUi('idle');
@@ -2402,6 +2407,7 @@ async function syncAgendaAutomatically({ force = false, reason = 'interval' } = 
       loadOperators(reqOpts),
       loadAppointments(reqOpts),
       loadTomorrowReminders(reqOpts),
+      loadInboxData(reqOpts),
     ];
     if (!searchInputVal) {
       tasks.push(loadClients('', reqOpts));
@@ -2415,7 +2421,8 @@ async function syncAgendaAutomatically({ force = false, reason = 'interval' } = 
 
     // Avoid tearing down DOM if the user started a gesture/menu/modal mid-request
     if (!force && isAgendaInteractionBusy()) {
-      CAL_UI.lastCalendarSyncAt = Date.now();
+      if (STATE.activeView === 'inbox') renderInboxView();
+    CAL_UI.lastCalendarSyncAt = Date.now();
       CAL_UI.lastCalendarSyncLabel = formatSyncClockLabel(new Date());
       updateAutoRefreshBadgeUi('idle');
       return false;
@@ -2447,6 +2454,7 @@ async function syncAgendaAutomatically({ force = false, reason = 'interval' } = 
       showAgendaToast('Agenda già aggiornata ✓');
     }
 
+    if (STATE.activeView === 'inbox') renderInboxView();
     CAL_UI.lastCalendarSyncAt = Date.now();
     CAL_UI.lastCalendarSyncLabel = formatSyncClockLabel(new Date());
     updateAutoRefreshBadgeUi('idle');
@@ -2506,7 +2514,7 @@ function startAgendaAutoRefresh() {
   }
 }
 
-const ALL_ADMIN_VIEWS = ['agenda', 'clients', 'inventory', 'messages', 'giftcards', 'promotions', 'catalog', 'insights', 'settings'];
+const ALL_ADMIN_VIEWS = ['agenda', 'inbox', 'clients', 'inventory', 'messages', 'giftcards', 'promotions', 'catalog', 'insights', 'settings'];
 
 let __syncAdminTabsScrollUi = null;
 
@@ -2633,6 +2641,10 @@ function switchAdminView(viewName) {
   });
   if (viewName === 'agenda' && STATE.admin && Date.now() - CAL_UI.lastCalendarSyncAt >= 5000) {
     syncAgendaAutomatically({ reason: 'view' });
+  }
+  if (viewName === 'inbox') {
+    loadInboxData({ silentLoader: true }).then(() => renderInboxView()).catch(() => {});
+    renderInboxView();
   }
   if (viewName === 'clients') renderClientsTable();
   if (viewName === 'inventory') renderInventoryView();
@@ -8296,6 +8308,247 @@ function openPaymentTxModal(tx = null) {
   amtEl?.focus();
 }
 
+async function loadInboxData({ silentLoader = false } = {}) {
+  try {
+    const data = await apiFetch('admin/inbox', { method: 'GET', silentLoader });
+    STATE.inboxItems = Array.isArray(data.items) ? data.items : [];
+    STATE.inboxCounts = data.counts || { total: 0, unread: 0, pending: 0, website: 0, badge: 0 };
+    updateInboxBadge();
+  } catch (err) {
+    console.warn('[Admin Inbox] load skipped:', err?.message || err);
+  }
+}
+
+function updateInboxBadge() {
+  const c = STATE.inboxCounts || { total: 0, unread: 0, pending: 0, website: 0, badge: 0 };
+  const navBadge = document.getElementById('inboxNavBadge');
+  const badgeVal = Number(c.badge || 0);
+  if (navBadge) {
+    navBadge.textContent = badgeVal > 99 ? '99+' : String(badgeVal);
+    navBadge.hidden = badgeVal <= 0;
+  }
+  const elAll = document.getElementById('inboxCountAll');
+  const elUnread = document.getElementById('inboxCountUnread');
+  const elPending = document.getElementById('inboxCountPending');
+  const elWeb = document.getElementById('inboxCountWebsite');
+  if (elAll) elAll.textContent = String(c.total || 0);
+  if (elUnread) elUnread.textContent = String(c.unread || 0);
+  if (elPending) elPending.textContent = String(c.pending || 0);
+  if (elWeb) elWeb.textContent = String(c.website || 0);
+}
+
+async function markInboxItemReadState(action, id = 0) {
+  const res = await apiFetch('admin/inbox/read', {
+    method: 'POST',
+    silentLoader: true,
+    body: JSON.stringify(id > 0 ? { action, id } : { action }),
+  });
+  STATE.inboxItems = Array.isArray(res.items) ? res.items : STATE.inboxItems;
+  STATE.inboxCounts = res.counts || STATE.inboxCounts;
+  updateInboxBadge();
+  renderInboxView();
+}
+
+function renderInboxView() {
+  updateInboxBadge();
+  const container = document.getElementById('inboxListContainer');
+  if (!container) return;
+
+  const filter = STATE.inboxFilter || 'all';
+  const q = String(document.getElementById('inboxSearchInput')?.value || '')
+    .trim()
+    .toLowerCase();
+
+  document.querySelectorAll('#inboxFilterPills .inbox-filter-pill').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.inboxFilter === filter);
+  });
+
+  const filtered = (STATE.inboxItems || []).filter((item) => {
+    if (filter === 'unread' && !item.is_unread) return false;
+    if (filter === 'pending' && item.status !== 'pending') return false;
+    if (filter === 'website' && !item.is_public) return false;
+    if (q) {
+      const hay = `${item.client_name} ${item.client_phone} ${item.services_summary} ${item.booking_code} ${item.notes} ${item.appointment_date}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  if (filtered.length === 0) {
+    const emptyMsg =
+      filter === 'unread'
+        ? 'Nessuna nuova notifica non letta. Tutto aggiornato! ✨'
+        : filter === 'pending'
+        ? 'Nessuna richiesta in attesa di conferma al momento. ✓'
+        : 'Nessun appuntamento o richiesta trovata con i filtri correnti.';
+    container.innerHTML = `<div class="muted-text" style="padding:26px;text-align:center;">${emptyMsg}</div>`;
+    return;
+  }
+
+  container.innerHTML = filtered
+    .map((item) => {
+      const statusBadgeCls =
+        item.status === 'pending'
+          ? 'badge-pending'
+          : item.status === 'confirmed'
+          ? 'badge-confirmed'
+          : item.status === 'cancelled'
+          ? 'badge-cancelled'
+          : 'badge-completed';
+      const statusLbl = STATUS_LABELS[item.status] || item.status;
+      const payLbl =
+        item.payment_status === 'paid'
+          ? `✓ Pagato (${PAYMENT_METHOD_LABELS[item.payment_method] || item.payment_method})`
+          : item.payment_status === 'partial'
+          ? `◐ Acconto ${formatPromoEuroAmount(item.paid_amount)} €`
+          : 'Da saldare in studio';
+      const receivedTxt = item.created_at ? String(item.created_at).slice(0, 16).replace('T', ' ') : '';
+      const apptDateLabel = item.appointment_date ? formatShortItDate(item.appointment_date) : '';
+      const rowCls = [
+        'inbox-row',
+        item.is_unread ? 'is-unread' : '',
+        item.status === 'pending' ? 'is-pending' : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+
+      return `
+        <article class="${rowCls}" data-inbox-id="${item.id}">
+          <div class="inbox-row-top">
+            <div class="inbox-row-title-wrap">
+              ${item.is_unread ? '<span class="inbox-unread-dot" title="Non letta"></span>' : ''}
+              <span class="inbox-row-subject">${escapeHtml(item.subject)} — ${escapeHtml(item.client_name)}</span>
+              <span class="inbox-source-pill ${item.is_public ? '' : 'is-studio'}">${item.is_public ? '🌐 Dal Sito' : '🗓️ Agenda'}</span>
+              <span class="status-badge ${statusBadgeCls}">${escapeHtml(statusLbl)}</span>
+            </div>
+            <span class="inbox-row-time">Ricevuta: ${escapeHtml(receivedTxt)}</span>
+          </div>
+          <div class="inbox-row-meta">
+            <span>📅 <strong>${escapeHtml(apptDateLabel)}</strong> alle <strong>${escapeHtml(item.start_time)}</strong> (${item.duration_minutes}m)</span>
+            <span>💅 ${escapeHtml(item.services_summary)}</span>
+            <span>💶 <strong>${formatPromoEuroAmount(item.total_price)} €</strong> • ${escapeHtml(payLbl)}</span>
+            <span>👩‍🎨 ${escapeHtml(item.operator_name)}</span>
+            ${item.client_phone ? `<span>📞 ${escapeHtml(item.client_phone)}</span>` : ''}
+            ${item.booking_code ? `<span style="color:var(--ink-muted);">#${escapeHtml(item.booking_code)}</span>` : ''}
+          </div>
+          ${item.notes ? `<div class="inbox-row-note">📝 ${escapeHtml(item.notes)}</div>` : ''}
+          <div class="inbox-row-actions">
+            ${
+              item.status === 'pending'
+                ? `<button type="button" class="btn-primary-admin js-inbox-confirm-btn" data-id="${item.id}">✓ Conferma</button>`
+                : ''
+            }
+            <button type="button" class="btn-outline-sm js-inbox-agenda-btn" data-id="${item.id}" data-date="${escapeHtml(item.appointment_date)}">📅 Vedi in Agenda</button>
+            <button type="button" class="btn-outline-sm js-inbox-open-btn" data-id="${item.id}">✎ Apri Scheda</button>
+            ${
+              item.client_phone
+                ? `<button type="button" class="btn-outline-sm js-inbox-wa-btn" data-id="${item.id}">💬 WhatsApp</button>`
+                : ''
+            }
+            <button type="button" class="btn-outline-sm js-inbox-toggle-read-btn" data-id="${item.id}" data-unread="${item.is_unread ? '1' : '0'}">${
+              item.is_unread ? '✓ Segna letta' : '● Segna non letta'
+            }</button>
+          </div>
+        </article>
+      `;
+    })
+    .join('');
+
+  container.querySelectorAll('.js-inbox-confirm-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = Number(btn.dataset.id);
+      btn.disabled = true;
+      try {
+        await apiFetch('admin/appointments', {
+          method: 'POST',
+          body: JSON.stringify({ action: 'update_status', id, status: 'confirmed' }),
+        });
+        await markInboxItemReadState('mark_read', id);
+        await refreshAllData();
+        showAgendaToast('Appuntamento confermato ✓');
+      } catch (err) {
+        showAgendaToast(err.message || 'Errore conferma appuntamento', 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  });
+
+  container.querySelectorAll('.js-inbox-agenda-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = Number(btn.dataset.id);
+      const dateStr = btn.dataset.date || '';
+      markInboxItemReadState('mark_read', id).catch(() => {});
+      switchAdminView('agenda');
+      if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+        jumpAgendaToDate(parseIsoDate(dateStr));
+      }
+    });
+  });
+
+  container.querySelectorAll('.js-inbox-open-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = Number(btn.dataset.id);
+      const item = (STATE.inboxItems || []).find((x) => Number(x.id) === id);
+      markInboxItemReadState('mark_read', id).catch(() => {});
+      let appt = (STATE.appointments || []).find((a) => Number(a.id) === id);
+      if (!appt && item && item.appointment_date) {
+        await loadAppointments({ startDate: item.appointment_date, endDate: item.appointment_date, silentLoader: true });
+        appt = (STATE.appointments || []).find((a) => Number(a.id) === id) || item;
+      }
+      openAppointmentModal(appt || item);
+    });
+  });
+
+  container.querySelectorAll('.js-inbox-wa-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = Number(btn.dataset.id);
+      const item = (STATE.inboxItems || []).find((x) => Number(x.id) === id);
+      if (!item || !item.client_phone) return;
+      btn.disabled = true;
+      try {
+        await sendWhatsAppViaBusinessOrFallback({
+          clientId: item.client_id || null,
+          appointmentId: item.id,
+          recipientPhone: item.client_phone,
+          recipientName: item.client_name,
+          templateCode: 'booking_confirmed',
+          vars: {
+            nome: item.client_name,
+            data: formatShortItDate(item.appointment_date),
+            ora: item.start_time,
+            trattamenti: item.services_summary,
+            servizi: item.services_summary,
+            operatore: item.operator_name,
+            codice: item.booking_code,
+          },
+          triggerSource: 'manual',
+        });
+        markInboxItemReadState('mark_read', id).catch(() => {});
+      } catch (err) {
+        showAgendaToast(err.message || 'Errore apertura WhatsApp', 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  });
+
+  container.querySelectorAll('.js-inbox-toggle-read-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = Number(btn.dataset.id);
+      const isUnread = btn.dataset.unread === '1';
+      btn.disabled = true;
+      try {
+        await markInboxItemReadState(isUnread ? 'mark_read' : 'mark_unread', id);
+      } catch (err) {
+        showAgendaToast(err.message || 'Errore aggiornamento notifica', 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  });
+}
+
 function addMinutesToTimeStr(hhmm, deltaMin) {
   const base = parseTimeToMinutes(hhmm || '13:00');
   const next = Math.min(23 * 60 + 45, Math.max(0, base + Number(deltaMin || 0)));
@@ -8697,6 +8950,32 @@ function initPaymentSettingsControls() {
     } finally {
       if (saveBtn) saveBtn.disabled = false;
     }
+  });
+
+  document.querySelectorAll('#inboxFilterPills .inbox-filter-pill').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      STATE.inboxFilter = btn.dataset.inboxFilter || 'all';
+      renderInboxView();
+    });
+  });
+
+  document.getElementById('inboxSearchInput')?.addEventListener('input', () => {
+    renderInboxView();
+  });
+
+  document.getElementById('inboxMarkAllReadBtn')?.addEventListener('click', async () => {
+    try {
+      await markInboxItemReadState('mark_all_read');
+      showAgendaToast('Tutte le notifiche segnate come lette ✓');
+    } catch (err) {
+      showAgendaToast(err.message || 'Errore aggiornamento posta', 'error');
+    }
+  });
+
+  document.getElementById('inboxRefreshBtn')?.addEventListener('click', async () => {
+    await loadInboxData();
+    renderInboxView();
+    showAgendaToast('Casella di posta aggiornata ✓');
   });
 
   document.getElementById('quickBlockTimeBtn')?.addEventListener('click', () => {
