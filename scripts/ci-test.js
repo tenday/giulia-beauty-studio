@@ -1540,6 +1540,7 @@ async function runApiSuite() {
 
     // 22. PWA Manifest, Service Worker & Web Push API
     process.env.GBS_DISABLE_PUSH = '1';
+    process.env.GBS_DISABLE_EMAIL = '1';
     const manifestRes = await fetch(`${baseUrl}/agenda-manifest.json`);
     assert.strictEqual(manifestRes.status, 200);
     const manifestJson = await manifestRes.json();
@@ -1574,6 +1575,14 @@ async function runApiSuite() {
     const pushUnsubRes = await req('POST', '/api/admin/push/unsubscribe', { endpoint: fakeEndpoint });
     assert.strictEqual(pushUnsubRes.status, 200);
     assert.strictEqual(pushUnsubRes.json.total, 0);
+
+    // 23. SMTP Email status & dry-run test
+    const emailStatusRes = await req('GET', '/api/admin/email/status');
+    assert.strictEqual(emailStatusRes.status, 200);
+    assert.strictEqual(emailStatusRes.json.ok, true);
+    const emailTestRes = await req('POST', '/api/admin/email/test', { to: 'prenotazioni@giuliabeautystudio.com' });
+    assert.strictEqual(emailTestRes.status, 200);
+    assert.strictEqual(emailTestRes.json.sent, true);
 
     console.log('[CI] API Regression Suite OK');
   } finally {

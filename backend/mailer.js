@@ -1,0 +1,333 @@
+/**
+ * GIULIA BEAUTY STUDIO — Transactional Email Mailer (SMTP via Nodemailer)
+ * Sends:
+ *  1) Instant booking alert email to the studio (SMTP_NOTIFY_TO / prenotazioni@giuliabeautystudio.com)
+ *  2) Boutique booking confirmation email to the client (when clientEmail is provided)
+ */
+
+let nodemailer = null;
+try {
+  nodemailer = require('nodemailer');
+} catch {
+  nodemailer = null;
+}
+
+let cachedTransport = null;
+let cachedTransportKey = '';
+
+function getSmtpConfig() {
+  const host = String(process.env.SMTP_HOST || '').trim();
+  const port = Number.parseInt(String(process.env.SMTP_PORT || '465'), 10) || 465;
+  const secureEnv = String(process.env.SMTP_SECURE || '').trim().toLowerCase();
+  const secure = secureEnv ? secureEnv === 'true' || secureEnv === '1' : port === 465;
+  const user = String(process.env.SMTP_USER || '').trim();
+  const pass = String(process.env.SMTP_PASS || '').trim();
+  const from = String(process.env.SMTP_FROM || (user ? `Giulia Beauty Studio <${user}>` : '')).trim();
+  const notifyTo = String(process.env.SMTP_NOTIFY_TO || user || '').trim();
+  const configured = Boolean(nodemailer && host && user && pass);
+  return { configured, host, port, secure, user, pass, from, notifyTo };
+}
+
+function getTransport() {
+  const cfg = getSmtpConfig();
+  if (!cfg.configured) return null;
+  const key = `${cfg.host}:${cfg.port}:${cfg.secure}:${cfg.user}:${cfg.pass.length}`;
+  if (cachedTransport && cachedTransportKey === key) return cachedTransport;
+  cachedTransport = nodemailer.createTransport({
+    host: cfg.host,
+    port: cfg.port,
+    secure: cfg.secure,
+    auth: {
+      user: cfg.user,
+      pass: cfg.pass,
+    },
+    connectionTimeout: 12000,
+    greetingTimeout: 12000,
+    socketTimeout: 15000,
+  });
+  cachedTransportKey = key;
+  return cachedTransport;
+}
+
+function escapeHtml(str) {
+  return String(str == null ? '' : str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function formatItDate(isoDate) {
+  if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(String(isoDate))) return String(isoDate || '');
+  const months = [
+    'Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno',
+    'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre',
+  ];
+  const [y, m, d] = String(isoDate).split('-').map(Number);
+  return `${d} ${months[(m || 1) - 1] || ''} ${y}`.trim();
+}
+
+function formatEuro(amount) {
+  const n = Number(amount || 0);
+  return `€ ${n.toFixed(2).replace('.', ',')}`;
+}
+
+function formatWaPhone(phone) {
+  let clean = String(phone || '').replace(/[^\d]/g, '');
+  if (!clean) return '';
+  if (clean.startsWith('00')) clean = clean.slice(2);
+  return clean.startsWith('39') ? clean : `39${clean}`;
+}
+
+function isValidEmail(email) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email || '').trim());
+}
+
+function wrapBoutiqueHtml({ preheader, title, subtitle, bodyHtml, ctaLabel, ctaUrl }) {
+  const ctaBlock = ctaLabel && ctaUrl
+    ? `<div style="margin:26px 0 8px;text-align:center;">
+         <a href="${escapeHtml(ctaUrl)}" style="display:inline-block;padding:12px 26px;background:#5A222B;color:#FFFFFF;text-decoration:none;border-radius:999px;font-family:Montserrat,Arial,sans-serif;font-size:13px;font-weight:600;letter-spacing:0.4px;">${escapeHtml(ctaLabel)}</a>
+       </div>`
+    : '';
+
+  return `<!DOCTYPE html>
+<html lang="it">
+<head><meta charset="UTF-8" /></head>
+<body style="margin:0;padding:0;background:#FCF7F8;font-family:Montserrat,Arial,sans-serif;color:#3B1B21;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${escapeHtml(preheader || title)}</div>
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#FCF7F8;padding:24px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background:#FFFFFF;border:1px solid #F0DDE1;border-radius:16px;overflow:hidden;">
+          <tr>
+            <td style="background:#5A222B;padding:22px 24px;text-align:center;">
+              <div style="font-family:Georgia,serif;font-size:22px;letter-spacing:1.2px;color:#FFF8F9;font-weight:600;">GIULIA BEAUTY STUDIO</div>
+              <div style="font-size:11px;letter-spacing:1.6px;color:#F3C6CE;margin-top:4px;text-transform:uppercase;">Nails &amp; Makeup · Verdellino (BG)</div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:26px 24px 20px;">
+              <h1 style="margin:0 0 6px;font-family:Georgia,serif;font-size:22px;color:#5A222B;font-weight:600;">${escapeHtml(title)}</h1>
+              ${subtitle ? `<p style="margin:0 0 18px;font-size:13px;color:#7A5159;line-height:1.5;">${escapeHtml(subtitle)}</p>` : ''}
+              ${bodyHtml}
+              ${ctaBlock}
+            </td>
+          </tr>
+          <tr>
+            <td style="background:#FDF8F9;border-top:1px solid #F0DDE1;padding:16px 24px;text-align:center;font-size:11px;color:#8D656D;line-height:1.6;">
+              Giulia Beauty Studio · Via Principe Amedeo 17, Verdellino (BG)<br/>
+              WhatsApp: +39 331 504 5135 · <a href="https://giuliabeautystudio.com" style="color:#5A222B;text-decoration:none;">giuliabeautystudio.com</a>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+}
+
+async function sendRawEmail({ to, subject, text, html, replyTo = '' }) {
+  const cfg = getSmtpConfig();
+  if (process.env.GBS_DISABLE_EMAIL === '1') {
+    return { sent: true, dryRun: true, to };
+  }
+  if (!cfg.configured) {
+    return { sent: false, skipped: true, reason: 'SMTP_NOT_CONFIGURED' };
+  }
+  const transport = getTransport();
+  const info = await transport.sendMail({
+    from: cfg.from,
+    to,
+    subject,
+    text,
+    html,
+    ...(replyTo ? { replyTo } : {}),
+  });
+  return { sent: true, messageId: info && info.messageId ? info.messageId : '' };
+}
+
+async function sendBookingEmails(booking) {
+  const cfg = getSmtpConfig();
+  if (!cfg.configured && process.env.GBS_DISABLE_EMAIL !== '1') {
+    return { admin: { sent: false, skipped: true }, client: { sent: false, skipped: true } };
+  }
+
+  const isVoucher = booking.mode === 'voucher';
+  const clientName = String(booking.clientName || 'Cliente').trim();
+  const clientPhone = String(booking.clientPhoneRaw || booking.clientPhone || '').trim();
+  const clientEmail = String(booking.clientEmail || '').trim();
+  const dateLabel = formatItDate(booking.appointmentDate);
+  const timeLabel = String(booking.startTime || '').slice(0, 5);
+  const services = String(booking.servicesSummary || 'Trattamento').trim();
+  const totalEuro = formatEuro(booking.totalPrice);
+  const bookingCode = String(booking.bookingCode || '').trim();
+  const notes = String(booking.notes || '').trim();
+  const paymentMethod = String(booking.paymentMethod || 'studio');
+  const paymentLabel =
+    paymentMethod === 'stripe_online'
+      ? 'Carta / Apple Pay (Online)'
+      : paymentMethod === 'paypal_online'
+      ? 'PayPal (Online)'
+      : 'Pagamento in Studio';
+
+  const origin = String(booking.origin || 'https://giuliabeautystudio.com').replace(/\/+$/, '');
+  const inboxUrl = `${origin}/agenda.html?view=inbox`;
+  const waDigits = formatWaPhone(clientPhone);
+  const waLink = waDigits ? `https://wa.me/${waDigits}` : '';
+
+  const results = { admin: null, client: null };
+
+  // 1) Admin notification email to studio mailbox
+  if (cfg.notifyTo) {
+    const adminSubject = isVoucher
+      ? `✨ Nuova richiesta Voucher dal sito: ${clientName}`
+      : `✨ Nuova prenotazione dal sito: ${clientName} (${dateLabel} ${timeLabel})`;
+
+    const adminRows = [
+      ['Cliente', escapeHtml(clientName)],
+      ['Telefono', waLink ? `<a href="${escapeHtml(waLink)}" style="color:#5A222B;font-weight:600;text-decoration:none;">${escapeHtml(clientPhone)} (WhatsApp)</a>` : escapeHtml(clientPhone || '—')],
+      ...(clientEmail ? [['Email', escapeHtml(clientEmail)]] : []),
+      ...(!isVoucher ? [['Data e ora', `<strong>${escapeHtml(dateLabel)}</strong> alle <strong>${escapeHtml(timeLabel)}</strong>`]] : []),
+      ['Trattamento', escapeHtml(services)],
+      ['Importo', `<strong>${escapeHtml(totalEuro)}</strong> (${escapeHtml(paymentLabel)})`],
+      ...(bookingCode ? [['Codice', `<code>${escapeHtml(bookingCode)}</code>`]] : []),
+      ...(notes ? [['Note cliente', escapeHtml(notes)]] : []),
+    ];
+
+    const adminTable = `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;font-size:13px;">
+      ${adminRows.map(([k, v]) => `<tr>
+        <td style="padding:8px 10px;border-bottom:1px solid #F3E4E7;color:#7A5159;width:34%;vertical-align:top;">${k}</td>
+        <td style="padding:8px 10px;border-bottom:1px solid #F3E4E7;color:#3B1B21;vertical-align:top;">${v}</td>
+      </tr>`).join('')}
+    </table>`;
+
+    const adminHtml = wrapBoutiqueHtml({
+      preheader: `${clientName} ha prenotato ${services}`,
+      title: isVoucher ? 'Nuova richiesta Voucher dal sito' : 'Nuova prenotazione ricevuta dal sito',
+      subtitle: 'Questa prenotazione è già presente nella Casella di Posta e in Agenda.',
+      bodyHtml: adminTable,
+      ctaLabel: 'Apri Casella di Posta',
+      ctaUrl: inboxUrl,
+    });
+
+    const adminText = [
+      isVoucher ? 'Nuova richiesta Voucher dal sito' : 'Nuova prenotazione dal sito',
+      `Cliente: ${clientName}`,
+      `Telefono: ${clientPhone || '-'}`,
+      clientEmail ? `Email: ${clientEmail}` : '',
+      !isVoucher ? `Quando: ${dateLabel} alle ${timeLabel}` : '',
+      `Trattamento: ${services}`,
+      `Importo: ${totalEuro} (${paymentLabel})`,
+      bookingCode ? `Codice: ${bookingCode}` : '',
+      notes ? `Note: ${notes}` : '',
+      `Gestionale: ${inboxUrl}`,
+    ].filter(Boolean).join('\n');
+
+    try {
+      results.admin = await sendRawEmail({
+        to: cfg.notifyTo,
+        subject: adminSubject,
+        text: adminText,
+        html: adminHtml,
+        replyTo: isValidEmail(clientEmail) ? clientEmail : '',
+      });
+    } catch (err) {
+      console.error('[MAILER ADMIN ERROR]', err && err.message ? err.message : err);
+      results.admin = { sent: false, error: err && err.message ? err.message : 'SMTP error' };
+    }
+  }
+
+  // 2) Confirmation email to the client (only if client provided a valid email)
+  if (isValidEmail(clientEmail)) {
+    const clientSubject = isVoucher
+      ? 'Richiesta Voucher ricevuta — Giulia Beauty Studio'
+      : `Prenotazione confermata: ${dateLabel} ore ${timeLabel} — Giulia Beauty Studio`;
+
+    const clientRows = [
+      ...(!isVoucher ? [['Quando', `<strong>${escapeHtml(dateLabel)}</strong> alle <strong>${escapeHtml(timeLabel)}</strong>`]] : []),
+      ['Trattamento', escapeHtml(services)],
+      ['Importo', `<strong>${escapeHtml(totalEuro)}</strong> (${escapeHtml(paymentLabel)})`],
+      ...(bookingCode ? [['Codice prenotazione', `<code>${escapeHtml(bookingCode)}</code>`]] : []),
+      ['Dove', 'Via Principe Amedeo 17, Verdellino (BG)'],
+    ];
+
+    const clientTable = `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;font-size:13px;">
+      ${clientRows.map(([k, v]) => `<tr>
+        <td style="padding:8px 10px;border-bottom:1px solid #F3E4E7;color:#7A5159;width:36%;vertical-align:top;">${k}</td>
+        <td style="padding:8px 10px;border-bottom:1px solid #F3E4E7;color:#3B1B21;vertical-align:top;">${v}</td>
+      </tr>`).join('')}
+    </table>`;
+
+    const clientHtml = wrapBoutiqueHtml({
+      preheader: isVoucher
+        ? 'Abbiamo ricevuto la tua richiesta Voucher da Giulia Beauty Studio.'
+        : `Ti aspettiamo il ${dateLabel} alle ${timeLabel} da Giulia Beauty Studio.`,
+      title: `Ciao ${clientName} ♡`,
+      subtitle: isVoucher
+        ? 'Grazie per la tua richiesta! Ti contatteremo a breve per preparare il tuo Voucher personalizzato.'
+        : 'La tua prenotazione presso Giulia Beauty Studio è registrata. Ecco il riepilogo del tuo appuntamento:',
+      bodyHtml: clientTable,
+      ctaLabel: 'Scrivici su WhatsApp',
+      ctaUrl: 'https://wa.me/393315045135',
+    });
+
+    const clientText = [
+      `Ciao ${clientName},`,
+      isVoucher
+        ? 'abbiamo ricevuto la tua richiesta Voucher presso Giulia Beauty Studio.'
+        : 'la tua prenotazione presso Giulia Beauty Studio è confermata!',
+      !isVoucher ? `Data e ora: ${dateLabel} alle ${timeLabel}` : '',
+      `Trattamento: ${services}`,
+      `Importo: ${totalEuro} (${paymentLabel})`,
+      bookingCode ? `Codice: ${bookingCode}` : '',
+      'Indirizzo: Via Principe Amedeo 17, Verdellino (BG)',
+      'Per qualsiasi necessità scrivici su WhatsApp: +39 331 504 5135',
+    ].filter(Boolean).join('\n');
+
+    try {
+      results.client = await sendRawEmail({
+        to: clientEmail,
+        subject: clientSubject,
+        text: clientText,
+        html: clientHtml,
+      });
+    } catch (err) {
+      console.error('[MAILER CLIENT ERROR]', err && err.message ? err.message : err);
+      results.client = { sent: false, error: err && err.message ? err.message : 'SMTP error' };
+    }
+  }
+
+  return results;
+}
+
+async function sendTestEmail(toOverride = '') {
+  const cfg = getSmtpConfig();
+  const target = String(toOverride || cfg.notifyTo || '').trim();
+  if (!isValidEmail(target)) {
+    const err = new Error('Indirizzo email destinatario non valido.');
+    err.status = 422;
+    throw err;
+  }
+  const html = wrapBoutiqueHtml({
+    preheader: 'Test configurazione SMTP Giulia Beauty Studio',
+    title: 'Email SMTP configurata correttamente ✓',
+    subtitle: 'Il server di Giulia Beauty Studio è pronto a inviare conferme alle clienti e notifiche prenotazioni.',
+    bodyHtml: `<p style="font-size:13px;color:#3B1B21;line-height:1.6;margin:0;">Casella attiva: <strong>${escapeHtml(cfg.user || target)}</strong><br/>Server SMTP: <code>${escapeHtml(cfg.host)}:${escapeHtml(cfg.port)}</code></p>`,
+    ctaLabel: 'Apri il Gestionale',
+    ctaUrl: 'https://giuliabeautystudio.com/agenda.html?view=inbox',
+  });
+  return sendRawEmail({
+    to: target,
+    subject: '✓ Test Email SMTP — Giulia Beauty Studio',
+    text: `Email SMTP configurata correttamente per Giulia Beauty Studio (${cfg.user || target}).`,
+    html,
+  });
+}
+
+module.exports = {
+  getSmtpConfig,
+  sendBookingEmails,
+  sendTestEmail,
+};

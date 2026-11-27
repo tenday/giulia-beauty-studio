@@ -62,6 +62,11 @@ const {
   notifyAdminsNewPublicBooking,
 } = require('./backend/webpush');
 const {
+  getSmtpConfig,
+  sendBookingEmails,
+  sendTestEmail,
+} = require('./backend/mailer');
+const {
   SESSION_COOKIE_NAME,
   SESSION_TTL_HOURS,
   hashPassword,
@@ -773,6 +778,23 @@ app.post('/api/public/book', async (req, res, next) => {
       appointmentDate,
       startTime,
       totalPrice,
+    }).catch(() => {});
+
+    // Send transactional SMTP emails (studio notification + client confirmation, non-blocking)
+    sendBookingEmails({
+      appointmentId: created.appointmentId,
+      bookingCode: created.bookingCode,
+      mode,
+      clientName,
+      clientPhoneRaw,
+      clientEmail,
+      servicesSummary,
+      appointmentDate,
+      startTime,
+      totalPrice,
+      paymentMethod: storedPaymentMethod,
+      notes,
+      origin: getRequestOrigin(req),
     }).catch(() => {});
 
     if (wantsStripeCheckout) {
@@ -2594,6 +2616,34 @@ app.post('/api/admin/push/test', requireAdmin, async (req, res, next) => {
       },
       { onlyEndpoint }
     );
+    return res.json({ ok: true, ...result });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/* ============================================================================
+   SMTP TRANSACTIONAL EMAIL STATUS & TEST
+   ============================================================================ */
+app.get('/api/admin/email/status', requireAdmin, (_req, res) => {
+  const cfg = getSmtpConfig();
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json({
+    ok: true,
+    configured: cfg.configured,
+    host: cfg.host,
+    port: cfg.port,
+    secure: cfg.secure,
+    user: cfg.user,
+    from: cfg.from,
+    notifyTo: cfg.notifyTo,
+  });
+});
+
+app.post('/api/admin/email/test', requireAdmin, async (req, res, next) => {
+  try {
+    const to = String((req.body && req.body.to) || '').trim();
+    const result = await sendTestEmail(to);
     return res.json({ ok: true, ...result });
   } catch (err) {
     return next(err);
