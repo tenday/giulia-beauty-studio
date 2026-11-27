@@ -1924,35 +1924,46 @@ function initInstagramGalleryCanvas() {
   let isPaused = false;
   let isDragging = false;
   let dragStartX = 0;
-  let dragStartScroll = 0;
+  let dragStartOffset = 0;
   let draggedDistance = 0;
+  let offset = 0;
+  let targetNudge = 0;
   let lastTs = 0;
-  const SPEED_PX_PER_SEC = 34;
+  const SPEED_PX_PER_SEC = 42;
+
+  const wrapOffset = (val, half) => {
+    if (!half || half <= 0) return 0;
+    return ((val % half) + half) % half;
+  };
 
   const step = (ts) => {
     if (!lastTs) lastTs = ts;
     const dt = Math.min(0.05, (ts - lastTs) / 1000);
     lastTs = ts;
 
-    if (!isPaused && !isDragging && track.scrollWidth > viewport.clientWidth) {
-      const half = track.scrollWidth / 2;
-      viewport.scrollLeft += SPEED_PX_PER_SEC * dt;
-      if (half > 0 && viewport.scrollLeft >= half) {
-        viewport.scrollLeft -= half;
+    const half = track.scrollWidth / 2;
+    if (half > 0) {
+      if (Math.abs(targetNudge) > 0.5) {
+        const delta = targetNudge * Math.min(1, dt * 10);
+        offset += delta;
+        targetNudge -= delta;
+      } else if (!isPaused && !isDragging) {
+        offset += SPEED_PX_PER_SEC * dt;
       }
+      offset = wrapOffset(offset, half);
+      track.style.transform = `translate3d(${-offset.toFixed(2)}px, 0, 0)`;
     }
     window.requestAnimationFrame(step);
   };
 
   viewport.addEventListener('mouseenter', () => { isPaused = true; });
   viewport.addEventListener('mouseleave', () => { isPaused = false; isDragging = false; viewport.classList.remove('is-dragging'); });
-  viewport.addEventListener('touchstart', () => { isPaused = true; }, { passive: true });
-  viewport.addEventListener('touchend', () => { setTimeout(() => { isPaused = false; }, 1200); }, { passive: true });
 
+  // Mouse drag
   viewport.addEventListener('mousedown', (e) => {
     isDragging = true;
     dragStartX = e.pageX;
-    dragStartScroll = viewport.scrollLeft;
+    dragStartOffset = offset;
     draggedDistance = 0;
     viewport.classList.add('is-dragging');
   });
@@ -1960,13 +1971,34 @@ function initInstagramGalleryCanvas() {
     if (!isDragging) return;
     const dx = e.pageX - dragStartX;
     draggedDistance = Math.abs(dx);
-    viewport.scrollLeft = dragStartScroll - dx;
+    offset = dragStartOffset - dx;
   });
   window.addEventListener('mouseup', () => {
     if (!isDragging) return;
     isDragging = false;
     viewport.classList.remove('is-dragging');
   });
+
+  // Touch swipe on mobile
+  viewport.addEventListener('touchstart', (e) => {
+    if (!e.touches || !e.touches.length) return;
+    isPaused = true;
+    isDragging = true;
+    dragStartX = e.touches[0].pageX;
+    dragStartOffset = offset;
+    draggedDistance = 0;
+  }, { passive: true });
+  viewport.addEventListener('touchmove', (e) => {
+    if (!isDragging || !e.touches || !e.touches.length) return;
+    const dx = e.touches[0].pageX - dragStartX;
+    draggedDistance = Math.abs(dx);
+    offset = dragStartOffset - dx;
+  }, { passive: true });
+  viewport.addEventListener('touchend', () => {
+    isDragging = false;
+    setTimeout(() => { isPaused = false; }, 900);
+  }, { passive: true });
+
   viewport.addEventListener('click', (e) => {
     if (draggedDistance > 8) {
       e.preventDefault();
@@ -1975,10 +2007,10 @@ function initInstagramGalleryCanvas() {
   });
 
   document.getElementById('igGalleryPrevBtn')?.addEventListener('click', () => {
-    viewport.scrollBy({ left: -300, behavior: 'smooth' });
+    targetNudge -= 300;
   });
   document.getElementById('igGalleryNextBtn')?.addEventListener('click', () => {
-    viewport.scrollBy({ left: 300, behavior: 'smooth' });
+    targetNudge += 300;
   });
 
   fetch(`${API_BASE}/public/gallery`)

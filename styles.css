@@ -3434,19 +3434,12 @@ a.bcard-line:hover {
 }
 
 .ig-marquee-viewport {
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
+  overflow: hidden;
   cursor: grab;
   padding: 12px 6px 18px;
-  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
   mask-image: linear-gradient(90deg, transparent 0%, #000 4%, #000 96%, transparent 100%);
   -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 4%, #000 96%, transparent 100%);
-}
-
-.ig-marquee-viewport::-webkit-scrollbar {
-  display: none;
 }
 
 .ig-marquee-viewport.is-dragging {
@@ -3459,6 +3452,7 @@ a.bcard-line:hover {
   gap: 18px;
   width: max-content;
   align-items: stretch;
+  will-change: transform;
 }
 
 .ig-post-card {
