@@ -316,8 +316,7 @@ async function sendPostAppointmentFeedbackEmail(appt) {
   const services = String(appt.services_summary || appt.servicesSummary || 'il tuo trattamento').trim();
   const dateLabel = formatItDate(appt.appointment_date || appt.appointmentDate || '');
   const reviewUrl = String(
-    process.env.GOOGLE_REVIEW_URL ||
-      'https://www.google.com/maps/search/?api=1&query=Giulia+Beauty+Studio+Via+Principe+Amedeo+17+Verdellino+BG'
+    process.env.GOOGLE_REVIEW_URL || 'https://share.google/Qiq9lctmmpxYgzFgI'
   ).trim();
   const waFeedbackText = encodeURIComponent(
     `Ciao Giulia ♡ Volevo condividere con te il mio feedback sull'appuntamento di oggi (${services})!`
@@ -344,7 +343,7 @@ async function sendPostAppointmentFeedbackEmail(appt) {
     title: `Grazie per la tua visita, ${clientName} ♡`,
     subtitle: 'Com’è andato il tuo appuntamento? Ci piacerebbe tantissimo conoscere il tuo parere.',
     bodyHtml,
-    ctaLabel: '⭐ Condividi la tua Esperienza',
+    ctaLabel: '⭐ Lascia una Recensione su Google',
     ctaUrl: reviewUrl,
   });
 
