@@ -14,8 +14,8 @@
 
       <h5>1. Titolare del Trattamento</h5>
       <p>
-        Il Titolare del Trattamento è <strong>Giulia Beauty Studio — Nails &amp; Makeup</strong>, con sede operativa in <strong>Via Principe Amedeo, 17 — 24040 Verdellino (BG)</strong>.<br />
-        Contatto telefonico / WhatsApp: <strong>+39 331 504 5135</strong> • Profilo Instagram ufficiale: <strong>@giuliabeautystudio_bergamo</strong>.
+        Il Titolare del Trattamento è <strong>Giulia Beauty Studio — Nails &amp; Makeup</strong>, con sede operativa in <strong>Via Principe Amedeo, 17 — 24040 Verdellino (BG)</strong>, <strong>P.IVA 04957160163</strong>.<br />
+        Contatto telefonico / WhatsApp: <strong>+39 331 504 5135</strong> • Email: <strong>prenotazioni@giuliabeautystudio.com</strong> • Profilo Instagram ufficiale: <strong>@giuliabeautystudio_bergamo</strong>.
       </p>
 
       <h5>2. Tipologia di Dati Trattati e Database Gestionale Proprietario</h5>

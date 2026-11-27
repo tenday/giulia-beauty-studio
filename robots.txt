@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /admin.html
+Disallow: /agenda.html
+Disallow: /privacy-sign.html
+Disallow: /api/
+
+Sitemap: https://giuliabeautystudio.com/sitemap.xml
