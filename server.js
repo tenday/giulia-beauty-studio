@@ -64,6 +64,7 @@ const {
 const {
   getSmtpConfig,
   sendBookingEmails,
+  sendPostAppointmentFeedbackEmail,
   sendTestEmail,
 } = require('./backend/mailer');
 const {
@@ -1439,6 +1440,9 @@ app.post('/api/admin/appointments', requireAdmin, async (req, res, next) => {
         status,
       });
       if (!updated) return sendError(res, 'Appuntamento non trovato.', 404);
+      if (status === 'completed') {
+        sendFeedbackEmailForAppointmentIfEligible(store, id).catch(() => {});
+      }
       return res.json({
         ok: true,
         updated_id: id,
@@ -1602,6 +1606,9 @@ app.post('/api/admin/appointments', requireAdmin, async (req, res, next) => {
             paidAt: nextPayStatus === 'unpaid' ? null : existingAppt.paid_at || formatRomeNow(),
           });
         }
+      }
+      if (status === 'completed' && existingAppt.status !== 'completed') {
+        sendFeedbackEmailForAppointmentIfEligible(store, id).catch(() => {});
       }
       return res.json({ ok: true, updated_id: id });
     }
@@ -2643,12 +2650,134 @@ app.get('/api/admin/email/status', requireAdmin, (_req, res) => {
 app.post('/api/admin/email/test', requireAdmin, async (req, res, next) => {
   try {
     const to = String((req.body && req.body.to) || '').trim();
-    const result = await sendTestEmail(to);
+    const type = String((req.body && req.body.type) || 'test').trim().toLowerCase();
+    const result = await sendTestEmail(to, type);
     return res.json({ ok: true, ...result });
   } catch (err) {
     return next(err);
   }
 });
+
+/* ============================================================================
+   POST-APPOINTMENT FEEDBACK EMAIL AUTOMATION (ON COMPLETE + AUTO-SWEEP)
+   ============================================================================ */
+const FEEDBACK_EMAIL_SETTING_KEY = 'feedback_email_state';
+const FEEDBACK_IN_FLIGHT = new Set();
+
+function normalizeFeedbackEmailState(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const sentIds = Array.isArray(src.sent_ids)
+    ? Array.from(new Set(src.sent_ids.map((n) => Number(n)).filter((n) => Number.isFinite(n) && n > 0))).slice(-1000)
+    : [];
+  const enabledSince =
+    typeof src.enabled_since === 'string' && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(src.enabled_since)
+      ? src.enabled_since
+      : '';
+  return { enabled_since: enabledSince, sent_ids: sentIds };
+}
+
+function computeRomeAppointmentEndStr(isoDate, startTime, durationMinutes) {
+  if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(String(isoDate))) return '';
+  const hm = String(startTime || '').slice(0, 5);
+  if (!/^\d{2}:\d{2}$/.test(hm)) return '';
+  const [h, m] = hm.split(':').map(Number);
+  const dur = Math.max(10, Number(durationMinutes || 60));
+  const totalMin = h * 60 + m + dur;
+  const endH = Math.floor(totalMin / 60);
+  const endM = totalMin % 60;
+  if (endH >= 24) return `${isoDate} 23:59:59`;
+  return `${isoDate} ${String(endH).padStart(2, '0')}:${String(endM).padStart(2, '0')}:00`;
+}
+
+async function ensureFeedbackEmailState(store) {
+  const raw = await store.getStudioSetting(FEEDBACK_EMAIL_SETTING_KEY);
+  const state = normalizeFeedbackEmailState(raw);
+  if (!state.enabled_since) {
+    state.enabled_since = formatRomeNow();
+    await store.saveStudioSetting(FEEDBACK_EMAIL_SETTING_KEY, state);
+  }
+  return state;
+}
+
+async function sendFeedbackEmailForAppointmentIfEligible(store, apptOrId) {
+  const id = typeof apptOrId === 'object' && apptOrId ? Number(apptOrId.id || 0) : Number(apptOrId || 0);
+  if (!id || FEEDBACK_IN_FLIGHT.has(id)) return { sent: false, skipped: true };
+  FEEDBACK_IN_FLIGHT.add(id);
+  try {
+    const state = await ensureFeedbackEmailState(store);
+    if (state.sent_ids.includes(id)) {
+      return { sent: false, skipped: true, reason: 'ALREADY_SENT' };
+    }
+    const appt = typeof apptOrId === 'object' && apptOrId && apptOrId.client_email !== undefined
+      ? apptOrId
+      : await store.getAppointmentById(id);
+    if (!appt) return { sent: false, skipped: true, reason: 'NOT_FOUND' };
+    if (appt.mode === 'voucher' || appt.status === 'cancelled' || appt.status === 'no_show') {
+      return { sent: false, skipped: true, reason: 'INELIGIBLE_STATUS' };
+    }
+    const clientEmail = String(appt.client_email || '').trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clientEmail)) {
+      return { sent: false, skipped: true, reason: 'NO_CLIENT_EMAIL' };
+    }
+
+    // Reserve ID before sending so concurrent sweeps never duplicate
+    state.sent_ids = Array.from(new Set([...state.sent_ids, id])).slice(-1000);
+    await store.saveStudioSetting(FEEDBACK_EMAIL_SETTING_KEY, state);
+
+    const res = await sendPostAppointmentFeedbackEmail(appt);
+    if (!res.sent && !res.dryRun) {
+      // Roll back reservation only on real transport failure so it can retry
+      const fresh = await ensureFeedbackEmailState(store);
+      fresh.sent_ids = fresh.sent_ids.filter((x) => x !== id);
+      await store.saveStudioSetting(FEEDBACK_EMAIL_SETTING_KEY, fresh);
+    }
+    return res;
+  } catch (err) {
+    console.error('[FEEDBACK MAIL ERROR]', err && err.message ? err.message : err);
+    return { sent: false, error: err && err.message ? err.message : 'Feedback email failed' };
+  } finally {
+    FEEDBACK_IN_FLIGHT.delete(id);
+  }
+}
+
+async function sweepFinishedAppointmentsForFeedback() {
+  try {
+    const cfg = getSmtpConfig();
+    if (!cfg.configured && process.env.GBS_DISABLE_EMAIL !== '1') return;
+    const store = getStore();
+    const state = await ensureFeedbackEmailState(store);
+    const nowRome = formatRomeNow();
+    const todayIso = nowRome.slice(0, 10);
+    const todayAppts = await store.listAppointments({
+      startDate: todayIso,
+      endDate: todayIso,
+      status: '',
+      clientId: 0,
+    });
+    const sentSet = new Set(state.sent_ids);
+
+    for (const appt of todayAppts || []) {
+      const id = Number(appt.id || 0);
+      if (!id || sentSet.has(id)) continue;
+      if (appt.mode === 'voucher') continue;
+      if (appt.status !== 'confirmed' && appt.status !== 'completed') continue;
+      if (!appt.client_email) continue;
+
+      const endStr = computeRomeAppointmentEndStr(
+        appt.appointment_date,
+        appt.start_time,
+        Number(appt.duration_minutes || 60) + 15 // 15-min grace after scheduled end
+      );
+      if (!endStr) continue;
+      if (endStr <= state.enabled_since) continue; // never email appointments finished before feature activation
+      if (endStr <= nowRome) {
+        await sendFeedbackEmailForAppointmentIfEligible(store, appt);
+      }
+    }
+  } catch (err) {
+    console.error('[FEEDBACK SWEEP ERROR]', err && err.message ? err.message : err);
+  }
+}
 
 app.get('/api/admin/backup/status', requireAdmin, async (req, res, next) => {
   try {
@@ -3494,6 +3623,12 @@ const PORT = Number(process.env.PORT || 3000);
 if (process.env.GBS_NO_LISTEN !== '1') {
   app.listen(PORT, () => {
     console.log(`[Giulia Beauty Studio] Server Node.js (${process.env.DB_MODE === 'local' ? 'LOCAL DEMO' : 'MYSQL'}) attivo su http://localhost:${PORT}`);
+    // Initialize feedback baseline timestamp & run periodic sweep every 10 minutes
+    ensureFeedbackEmailState(getStore()).catch(() => {});
+    const feedbackTimer = setInterval(() => {
+      sweepFinishedAppointmentsForFeedback().catch(() => {});
+    }, 10 * 60 * 1000);
+    if (typeof feedbackTimer.unref === 'function') feedbackTimer.unref();
   });
 }
 

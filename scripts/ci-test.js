@@ -1576,13 +1576,19 @@ async function runApiSuite() {
     assert.strictEqual(pushUnsubRes.status, 200);
     assert.strictEqual(pushUnsubRes.json.total, 0);
 
-    // 23. SMTP Email status & dry-run test
+    // 23. SMTP Email status & dry-run test (including post-appointment feedback template)
     const emailStatusRes = await req('GET', '/api/admin/email/status');
     assert.strictEqual(emailStatusRes.status, 200);
     assert.strictEqual(emailStatusRes.json.ok, true);
     const emailTestRes = await req('POST', '/api/admin/email/test', { to: 'prenotazioni@giuliabeautystudio.com' });
     assert.strictEqual(emailTestRes.status, 200);
     assert.strictEqual(emailTestRes.json.sent, true);
+    const feedbackTestRes = await req('POST', '/api/admin/email/test', {
+      to: 'prenotazioni@giuliabeautystudio.com',
+      type: 'feedback',
+    });
+    assert.strictEqual(feedbackTestRes.status, 200);
+    assert.strictEqual(feedbackTestRes.json.sent, true);
 
     console.log('[CI] API Regression Suite OK');
   } finally {

@@ -302,13 +302,91 @@ async function sendBookingEmails(booking) {
   return results;
 }
 
-async function sendTestEmail(toOverride = '') {
+async function sendPostAppointmentFeedbackEmail(appt) {
+  const cfg = getSmtpConfig();
+  const clientEmail = String(appt.client_email || appt.clientEmail || '').trim();
+  if (!isValidEmail(clientEmail)) {
+    return { sent: false, skipped: true, reason: 'INVALID_CLIENT_EMAIL' };
+  }
+  if (!cfg.configured && process.env.GBS_DISABLE_EMAIL !== '1') {
+    return { sent: false, skipped: true, reason: 'SMTP_NOT_CONFIGURED' };
+  }
+
+  const clientName = String(appt.client_name || appt.clientName || 'Cliente').trim();
+  const services = String(appt.services_summary || appt.servicesSummary || 'il tuo trattamento').trim();
+  const dateLabel = formatItDate(appt.appointment_date || appt.appointmentDate || '');
+  const reviewUrl = String(
+    process.env.GOOGLE_REVIEW_URL ||
+      'https://www.google.com/maps/search/?api=1&query=Giulia+Beauty+Studio+Via+Principe+Amedeo+17+Verdellino+BG'
+  ).trim();
+  const waFeedbackText = encodeURIComponent(
+    `Ciao Giulia ♡ Volevo condividere con te il mio feedback sull'appuntamento di oggi (${services})!`
+  );
+  const waUrl = `https://wa.me/393315045135?text=${waFeedbackText}`;
+  const igUrl = 'https://www.instagram.com/giuliabeautystudio_bergamo/';
+
+  const bodyHtml = `
+    <p style="margin:0 0 14px;font-size:13.5px;color:#3B1B21;line-height:1.65;">
+      È stato un vero piacere averti in studio${dateLabel ? ` il <strong>${escapeHtml(dateLabel)}</strong>` : ''} per <strong>${escapeHtml(services)}</strong>.
+    </p>
+    <p style="margin:0 0 16px;font-size:13.5px;color:#3B1B21;line-height:1.65;">
+      La tua opinione per noi è preziosissima: raccontaci com’è andata la tua esperienza! Bastano 30 secondi per lasciarci un feedback o una recensione e aiutarci a coccolarti sempre meglio.
+    </p>
+    <div style="background:#FDF7F8;border:1px solid #F0DDE1;border-radius:12px;padding:14px 16px;margin:16px 0 8px;font-size:12.5px;color:#5A222B;line-height:1.65;">
+      <strong>Altri modi per condividere la tua esperienza:</strong><br/>
+      💬 <a href="${escapeHtml(waUrl)}" style="color:#5A222B;font-weight:600;">Scrivici un messaggio su WhatsApp</a><br/>
+      📸 <a href="${escapeHtml(igUrl)}" style="color:#5A222B;font-weight:600;">Taggaci su Instagram @giuliabeautystudio_bergamo</a> nelle tue storie<br/>
+      ✉️ Oppure <strong>rispondi direttamente a questa email</strong>: leggiamo ogni messaggio personalmente!
+    </div>`;
+
+  const html = wrapBoutiqueHtml({
+    preheader: `Grazie ${clientName} ♡ Raccontaci com'è andata la tua esperienza da Giulia Beauty Studio!`,
+    title: `Grazie per la tua visita, ${clientName} ♡`,
+    subtitle: 'Com’è andato il tuo appuntamento? Ci piacerebbe tantissimo conoscere il tuo parere.',
+    bodyHtml,
+    ctaLabel: '⭐ Condividi la tua Esperienza',
+    ctaUrl: reviewUrl,
+  });
+
+  const text = [
+    `Ciao ${clientName} ♡`,
+    '',
+    `Grazie per essere stata da Giulia Beauty Studio per: ${services}.`,
+    'Ci piacerebbe tantissimo sapere com’è andata la tua esperienza!',
+    '',
+    `⭐ Lascia una recensione su Google: ${reviewUrl}`,
+    `💬 Scrivici su WhatsApp: ${waUrl}`,
+    `📸 Taggaci su Instagram: ${igUrl}`,
+    '✉️ Oppure rispondi direttamente a questa email con il tuo feedback.',
+    '',
+    'A prestissimo,',
+    'Giulia Beauty Studio — Verdellino (BG)',
+  ].join('\n');
+
+  return sendRawEmail({
+    to: clientEmail,
+    subject: 'Com’è andata oggi? Condividi la tua esperienza ✨ — Giulia Beauty Studio',
+    text,
+    html,
+    replyTo: cfg.user || 'prenotazioni@giuliabeautystudio.com',
+  });
+}
+
+async function sendTestEmail(toOverride = '', type = 'test') {
   const cfg = getSmtpConfig();
   const target = String(toOverride || cfg.notifyTo || '').trim();
   if (!isValidEmail(target)) {
     const err = new Error('Indirizzo email destinatario non valido.');
     err.status = 422;
     throw err;
+  }
+  if (type === 'feedback') {
+    return sendPostAppointmentFeedbackEmail({
+      client_name: 'Giulia (Anteprima)',
+      client_email: target,
+      services_summary: 'Refill Gel + Nail Art',
+      appointment_date: new Date().toISOString().slice(0, 10),
+    });
   }
   const html = wrapBoutiqueHtml({
     preheader: 'Test configurazione SMTP Giulia Beauty Studio',
@@ -329,5 +407,6 @@ async function sendTestEmail(toOverride = '') {
 module.exports = {
   getSmtpConfig,
   sendBookingEmails,
+  sendPostAppointmentFeedbackEmail,
   sendTestEmail,
 };
