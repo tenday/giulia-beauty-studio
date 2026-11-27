@@ -12,3 +12,6 @@ npm-debug.log*
 # OS / Editor junk
 .DS_Store
 Thumbs.db
+
+# User-uploaded gallery media (persisted on server outside git)
+uploads/

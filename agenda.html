@@ -17,7 +17,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Montserrat:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="admin.css?v=32" />
+  <link rel="stylesheet" href="admin.css?v=33" />
 </head>
 <body>
 
@@ -945,6 +945,34 @@
            VIEW 6: STAFF (OPERATORI, ORARI, ASSENZE) & IMPOSTAZIONI
            ================================================================ -->
       <section id="viewSettings" class="admin-view" hidden>
+        <!-- Instagram Gallery Manager (Auto-Scrolling Storefront Strip) -->
+        <div class="clients-table-card" id="igGalleryAdminCard" style="margin-bottom:18px;padding:18px 20px;">
+          <div class="insights-section-head" style="padding:0 0 12px;margin-bottom:14px;border-bottom:1px solid var(--border);">
+            <div>
+              <h3>📸 Galleria Instagram — Sito Pubblico</h3>
+              <p class="muted-text" style="margin:2px 0 0;">Carica le foto dei tuoi lavori dal telefono o PC: appariranno subito nella galleria orizzontale scorrevole sulla home del sito.</p>
+            </div>
+          </div>
+          <form id="igGalleryUploadForm" class="ig-admin-upload-row">
+            <div class="form-group" style="margin:0;">
+              <label for="igGalleryFileInput">Foto lavoro (JPG/PNG) *</label>
+              <input type="file" id="igGalleryFileInput" class="form-control" accept="image/*" required />
+            </div>
+            <div class="form-group" style="margin:0;">
+              <label for="igGalleryCaptionInput">Didascalia (opzionale)</label>
+              <input type="text" id="igGalleryCaptionInput" class="form-control" maxlength="160" placeholder="Es. Babyboomer effetto vetro 💅" />
+            </div>
+            <div class="form-group" style="margin:0;">
+              <label for="igGalleryUrlInput">Link post Instagram (opzionale)</label>
+              <input type="url" id="igGalleryUrlInput" class="form-control" placeholder="https://www.instagram.com/p/..." />
+            </div>
+            <div class="form-group" style="margin:0;display:flex;align-items:flex-end;">
+              <button type="submit" class="btn-primary-admin" id="igGalleryUploadBtn">+ Aggiungi Foto</button>
+            </div>
+          </form>
+          <div id="igGalleryAdminGrid" class="ig-admin-grid" style="margin-top:14px;"></div>
+        </div>
+
         <!-- Operators & Schedules -->
         <div class="clients-table-card" style="margin-bottom:18px;">
           <div class="insights-section-head">
@@ -2216,6 +2244,6 @@
   <script src="gbs-loader.js?v=1"></script>
   <script src="catalog.js?v=2"></script>
   <script src="morpho.js"></script>
-  <script src="admin.js?v=45"></script>
+  <script src="admin.js?v=46"></script>
 </body>
 </html>

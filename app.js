@@ -1882,3 +1882,115 @@ function installStorefrontPromoCartSync() {
 }
 
 document.addEventListener('DOMContentLoaded', initApp);
+
+
+/* ==========================================================================
+   INSTAGRAM AUTO-SCROLLING GALLERY (STOREFRONT)
+   ========================================================================== */
+function initInstagramGalleryCanvas() {
+  const viewport = document.getElementById('igGalleryViewport');
+  const track = document.getElementById('igGalleryTrack');
+  if (!viewport || !track) return;
+
+  const renderCards = (items) => {
+    const safeItems = Array.isArray(items) && items.length ? items : [];
+    if (!safeItems.length) return;
+    // Duplicate list so the horizontal auto-scroll loops seamlessly with zero jump
+    const loopItems = safeItems.length < 4
+      ? [...safeItems, ...safeItems, ...safeItems, ...safeItems]
+      : [...safeItems, ...safeItems];
+
+    track.innerHTML = loopItems
+      .map((item) => {
+        const img = escapePublicHtml(item.image_url || 'assets/nails-editorial.jpg');
+        const cap = escapePublicHtml(item.caption || 'Giulia Beauty Studio — Nails & Makeup ♡');
+        const href = escapePublicHtml(item.instagram_url || 'https://www.instagram.com/giuliabeautystudio_bergamo/');
+        return `
+          <a class="ig-post-card" href="${href}" target="_blank" rel="noopener">
+            <img src="${img}" alt="${cap}" loading="lazy" />
+            <span class="ig-post-badge">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/></svg>
+              @giuliabeautystudio_bergamo
+            </span>
+            <div class="ig-post-overlay">
+              <span class="ig-post-caption">${cap}</span>
+              <span class="ig-post-cta">Apri su Instagram ↗</span>
+            </div>
+          </a>`;
+      })
+      .join('');
+  };
+
+  let isPaused = false;
+  let isDragging = false;
+  let dragStartX = 0;
+  let dragStartScroll = 0;
+  let draggedDistance = 0;
+  let lastTs = 0;
+  const SPEED_PX_PER_SEC = 34;
+
+  const step = (ts) => {
+    if (!lastTs) lastTs = ts;
+    const dt = Math.min(0.05, (ts - lastTs) / 1000);
+    lastTs = ts;
+
+    if (!isPaused && !isDragging && track.scrollWidth > viewport.clientWidth) {
+      const half = track.scrollWidth / 2;
+      viewport.scrollLeft += SPEED_PX_PER_SEC * dt;
+      if (half > 0 && viewport.scrollLeft >= half) {
+        viewport.scrollLeft -= half;
+      }
+    }
+    window.requestAnimationFrame(step);
+  };
+
+  viewport.addEventListener('mouseenter', () => { isPaused = true; });
+  viewport.addEventListener('mouseleave', () => { isPaused = false; isDragging = false; viewport.classList.remove('is-dragging'); });
+  viewport.addEventListener('touchstart', () => { isPaused = true; }, { passive: true });
+  viewport.addEventListener('touchend', () => { setTimeout(() => { isPaused = false; }, 1200); }, { passive: true });
+
+  viewport.addEventListener('mousedown', (e) => {
+    isDragging = true;
+    dragStartX = e.pageX;
+    dragStartScroll = viewport.scrollLeft;
+    draggedDistance = 0;
+    viewport.classList.add('is-dragging');
+  });
+  window.addEventListener('mousemove', (e) => {
+    if (!isDragging) return;
+    const dx = e.pageX - dragStartX;
+    draggedDistance = Math.abs(dx);
+    viewport.scrollLeft = dragStartScroll - dx;
+  });
+  window.addEventListener('mouseup', () => {
+    if (!isDragging) return;
+    isDragging = false;
+    viewport.classList.remove('is-dragging');
+  });
+  viewport.addEventListener('click', (e) => {
+    if (draggedDistance > 8) {
+      e.preventDefault();
+      draggedDistance = 0;
+    }
+  });
+
+  document.getElementById('igGalleryPrevBtn')?.addEventListener('click', () => {
+    viewport.scrollBy({ left: -300, behavior: 'smooth' });
+  });
+  document.getElementById('igGalleryNextBtn')?.addEventListener('click', () => {
+    viewport.scrollBy({ left: 300, behavior: 'smooth' });
+  });
+
+  fetch(`${API_BASE}/public/gallery`)
+    .then((r) => r.json())
+    .then((data) => {
+      if (data && Array.isArray(data.items) && data.items.length) {
+        renderCards(data.items);
+      }
+    })
+    .catch(() => {});
+
+  window.requestAnimationFrame(step);
+}
+
+document.addEventListener('DOMContentLoaded', initInstagramGalleryCanvas);

@@ -1590,6 +1590,29 @@ async function runApiSuite() {
     assert.strictEqual(feedbackTestRes.status, 200);
     assert.strictEqual(feedbackTestRes.json.sent, true);
 
+    // 24. Instagram Gallery public + admin upload/delete
+    const pubGalRes = await fetch(`${baseUrl}/api/public/gallery`);
+    assert.strictEqual(pubGalRes.status, 200);
+    const pubGalJson = await pubGalRes.json();
+    assert.strictEqual(pubGalJson.ok, true);
+    assert(Array.isArray(pubGalJson.items) && pubGalJson.items.length >= 3);
+
+    const tinyPngB64 =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=';
+    const addGalRes = await req('POST', '/api/admin/gallery', {
+      action: 'add',
+      image_data: tinyPngB64,
+      caption: 'Test Nail Art CI',
+      instagram_url: 'https://www.instagram.com/giuliabeautystudio_bergamo/',
+    });
+    assert.strictEqual(addGalRes.status, 201);
+    assert.strictEqual(addGalRes.json.items.length, 1);
+    const addedGalId = addGalRes.json.items[0].id;
+
+    const delGalRes = await req('POST', '/api/admin/gallery', { action: 'delete', id: addedGalId });
+    assert.strictEqual(delGalRes.status, 200);
+    assert.strictEqual(delGalRes.json.items.length, 0);
+
     console.log('[CI] API Regression Suite OK');
   } finally {
     delete globalThis.__GBS_STRIPE_FETCH__;

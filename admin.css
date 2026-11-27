@@ -4487,3 +4487,44 @@ body {
   gap: 8px;
   flex-wrap: wrap;
 }
+
+/* ==========================================================================
+   INSTAGRAM GALLERY MANAGER (ADMIN SETTINGS)
+   ========================================================================== */
+.ig-admin-upload-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+
+.ig-admin-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+}
+
+.ig-admin-thumb-card {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+}
+
+.ig-admin-thumb-card img {
+  width: 100%;
+  height: 150px;
+  object-fit: cover;
+  display: block;
+}
+
+.ig-admin-thumb-meta {
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.76rem;
+  color: var(--ink-soft);
+}

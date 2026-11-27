@@ -3587,8 +3587,160 @@ app.post('/api/admin/catalog', requireAdmin, async (req, res, next) => {
 });
 
 /* ============================================================================
+   PUBLIC & ADMIN INSTAGRAM GALLERY (AUTO-SCROLLING SHOWCASE)
+   ============================================================================ */
+const GALLERY_SETTING_KEY = 'instagram_gallery';
+const GALLERY_UPLOAD_DIR = path.join(ROOT_DIR, 'uploads', 'gallery');
+const DEFAULT_IG_PROFILE_URL = 'https://www.instagram.com/giuliabeautystudio_bergamo/';
+const DEFAULT_GALLERY_ITEMS = [
+  {
+    id: 'default-1',
+    image_url: 'assets/nails-editorial.jpg',
+    caption: 'Nails Couture — Copertura Gel & Nail Art su misura ✨',
+    instagram_url: DEFAULT_IG_PROFILE_URL,
+    is_default: true,
+  },
+  {
+    id: 'default-2',
+    image_url: 'assets/hero-editorial.jpg',
+    caption: 'Giulia Beauty Studio — Il tuo Atelier a Verdellino (BG) ♡',
+    instagram_url: DEFAULT_IG_PROFILE_URL,
+    is_default: true,
+  },
+  {
+    id: 'default-3',
+    image_url: 'assets/rituals-editorial.jpg',
+    caption: 'Rituali Viso, Laminazione Ciglia & Make Up Sposa ✦',
+    instagram_url: DEFAULT_IG_PROFILE_URL,
+    is_default: true,
+  },
+  {
+    id: 'default-4',
+    image_url: 'assets/nails-editorial.jpg',
+    caption: 'Semipermanente Rinforzato & Finish Effetto Vetro 💅',
+    instagram_url: DEFAULT_IG_PROFILE_URL,
+    is_default: true,
+  },
+  {
+    id: 'default-5',
+    image_url: 'assets/rituals-editorial.jpg',
+    caption: 'Cura dei dettagli, prodotti selezionati & relax assoluto ♡',
+    instagram_url: DEFAULT_IG_PROFILE_URL,
+    is_default: true,
+  },
+];
+
+function normalizeGalleryItems(raw) {
+  const list = Array.isArray(raw) ? raw : Array.isArray(raw && raw.items) ? raw.items : [];
+  return list
+    .filter((it) => it && typeof it === 'object' && it.id && it.image_url)
+    .map((it) => ({
+      id: String(it.id).slice(0, 64),
+      image_url: String(it.image_url).trim().slice(0, 300),
+      caption: String(it.caption || '').trim().slice(0, 160),
+      instagram_url: /^https?:\/\//i.test(String(it.instagram_url || '').trim())
+        ? String(it.instagram_url).trim().slice(0, 300)
+        : DEFAULT_IG_PROFILE_URL,
+      created_at: String(it.created_at || ''),
+    }))
+    .slice(0, 30);
+}
+
+app.get('/api/public/gallery', async (_req, res, next) => {
+  try {
+    const raw = await getStore().getStudioSetting(GALLERY_SETTING_KEY);
+    const custom = normalizeGalleryItems(raw);
+    const items = custom.length > 0 ? custom : DEFAULT_GALLERY_ITEMS;
+    res.setHeader('Cache-Control', 'no-cache');
+    return res.json({
+      ok: true,
+      instagram_handle: '@giuliabeautystudio_bergamo',
+      instagram_url: DEFAULT_IG_PROFILE_URL,
+      using_defaults: custom.length === 0,
+      items,
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+app.get('/api/admin/gallery', requireAdmin, async (_req, res, next) => {
+  try {
+    const raw = await getStore().getStudioSetting(GALLERY_SETTING_KEY);
+    const items = normalizeGalleryItems(raw);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ ok: true, items });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+app.post('/api/admin/gallery', requireAdmin, async (req, res, next) => {
+  try {
+    const store = getStore();
+    const body = req.body || {};
+    const action = String(body.action || 'add').trim().toLowerCase();
+    const raw = await store.getStudioSetting(GALLERY_SETTING_KEY);
+    let items = normalizeGalleryItems(raw);
+
+    if (action === 'delete') {
+      const id = String(body.id || '').trim();
+      const target = items.find((x) => x.id === id);
+      items = items.filter((x) => x.id !== id);
+      await store.saveStudioSetting(GALLERY_SETTING_KEY, { items });
+      if (target && target.image_url.startsWith('/uploads/gallery/')) {
+        const fname = path.basename(target.image_url);
+        const full = path.join(GALLERY_UPLOAD_DIR, fname);
+        if (fs.existsSync(full)) {
+          try { fs.unlinkSync(full); } catch {}
+        }
+      }
+      return res.json({ ok: true, items });
+    }
+
+    if (action === 'add') {
+      const dataUrl = String(body.image_data || '').trim();
+      const match = /^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=]+)$/i.exec(dataUrl);
+      if (!match) {
+        return sendError(res, 'Formato immagine non valido. Carica un file JPG, PNG o WebP.', 422);
+      }
+      const ext = match[1].toLowerCase() === 'jpeg' ? 'jpg' : match[1].toLowerCase();
+      const buf = Buffer.from(match[2], 'base64');
+      if (buf.length < 32 || buf.length > 3.5 * 1024 * 1024) {
+        return sendError(res, 'Dimensione immagine non valida (max 3,5 MB).', 422);
+      }
+
+      fs.mkdirSync(GALLERY_UPLOAD_DIR, { recursive: true });
+      const id = `ig_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+      const filename = `${id}.${ext}`;
+      fs.writeFileSync(path.join(GALLERY_UPLOAD_DIR, filename), buf);
+
+      const caption = String(body.caption || '').trim().slice(0, 160);
+      const rawIgUrl = String(body.instagram_url || '').trim();
+      const instagramUrl = /^https?:\/\//i.test(rawIgUrl) ? rawIgUrl.slice(0, 300) : DEFAULT_IG_PROFILE_URL;
+
+      items.unshift({
+        id,
+        image_url: `/uploads/gallery/${filename}`,
+        caption,
+        instagram_url: instagramUrl,
+        created_at: formatRomeNow(),
+      });
+      items = items.slice(0, 30);
+      await store.saveStudioSetting(GALLERY_SETTING_KEY, { items });
+      return res.status(201).json({ ok: true, items });
+    }
+
+    return sendError(res, 'Azione galleria non supportata.', 400);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/* ============================================================================
    STATIC FRONTEND & GLOBAL API ERROR HANDLER
    ============================================================================ */
+app.use('/uploads', express.static(path.join(ROOT_DIR, 'uploads'), { maxAge: '7d' }));
 app.get('/sw.js', (_req, res) => {
   res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
   res.setHeader('Service-Worker-Allowed', '/');

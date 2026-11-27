@@ -631,6 +631,7 @@ async function refreshAllData() {
   CAL_UI.lastCalendarSyncLabel = formatSyncClockLabel(new Date());
   updateAutoRefreshBadgeUi('idle');
   initAdminPushNotifications();
+  initAdminInstagramGallery();
   if (!window.__GBS_INITIAL_VIEW_APPLIED__) {
     window.__GBS_INITIAL_VIEW_APPLIED__ = true;
     try {
@@ -9895,4 +9896,151 @@ async function sendTestPushNotification() {
     PUSH_UI.busy = false;
     renderPushUiState();
   }
+}
+
+
+/* ==========================================================================
+   INSTAGRAM GALLERY UPLOADER (ADMIN SETTINGS)
+   ========================================================================== */
+const IG_GALLERY_ADMIN = {
+  initialized: false,
+  items: [],
+};
+
+function compressGalleryImageToDataUrl(file, maxDim = 1080, quality = 0.84) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Impossibile leggere il file selezionato.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('File immagine non valido.'));
+      img.onload = () => {
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          if (width >= height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function renderAdminInstagramGallery() {
+  const grid = document.getElementById('igGalleryAdminGrid');
+  if (!grid) return;
+  if (!IG_GALLERY_ADMIN.items.length) {
+    grid.innerHTML =
+      '<p class="muted-text" style="grid-column:1/-1;margin:0;">Nessuna foto personalizzata caricata: sul sito vengono mostrate le foto editoriali di default finché non carichi i tuoi lavori.</p>';
+    return;
+  }
+  grid.innerHTML = IG_GALLERY_ADMIN.items
+    .map(
+      (item) => `
+      <div class="ig-admin-thumb-card">
+        <img src="${escapeHtml(item.image_url)}" alt="${escapeHtml(item.caption || 'Foto Instagram')}" loading="lazy" />
+        <div class="ig-admin-thumb-meta">
+          <span style="color:var(--ink);font-weight:500;">${escapeHtml(item.caption || 'Senza didascalia')}</span>
+          <button type="button" class="btn-outline-sm ig-admin-del-btn" data-id="${escapeHtml(item.id)}" style="width:100%;">🗑️ Rimuovi</button>
+        </div>
+      </div>`
+    )
+    .join('');
+
+  grid.querySelectorAll('.ig-admin-del-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.dataset.id;
+      if (!id) return;
+      btn.disabled = true;
+      try {
+        const res = await apiFetch('admin/gallery', {
+          method: 'POST',
+          body: JSON.stringify({ action: 'delete', id }),
+        });
+        IG_GALLERY_ADMIN.items = res.items || [];
+        renderAdminInstagramGallery();
+        showAgendaToast('Foto rimossa dalla galleria ✓');
+      } catch (err) {
+        showAgendaToast(err.message || 'Errore rimozione foto', 'error');
+        btn.disabled = false;
+      }
+    });
+  });
+}
+
+async function loadAdminInstagramGallery() {
+  try {
+    const res = await apiFetch('admin/gallery', { method: 'GET', silentLoader: true });
+    IG_GALLERY_ADMIN.items = Array.isArray(res.items) ? res.items : [];
+    renderAdminInstagramGallery();
+  } catch {
+    // ignore non-critical load error
+  }
+}
+
+function initAdminInstagramGallery() {
+  if (IG_GALLERY_ADMIN.initialized) {
+    loadAdminInstagramGallery();
+    return;
+  }
+  IG_GALLERY_ADMIN.initialized = true;
+
+  const form = document.getElementById('igGalleryUploadForm');
+  if (form) {
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fileInput = document.getElementById('igGalleryFileInput');
+      const captionInput = document.getElementById('igGalleryCaptionInput');
+      const urlInput = document.getElementById('igGalleryUrlInput');
+      const btn = document.getElementById('igGalleryUploadBtn');
+      const file = fileInput?.files?.[0];
+      if (!file) {
+        showAgendaToast('Seleziona una foto da caricare.', 'error');
+        return;
+      }
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Caricamento...';
+      }
+      try {
+        const dataUrl = await compressGalleryImageToDataUrl(file);
+        const res = await apiFetch('admin/gallery', {
+          method: 'POST',
+          body: JSON.stringify({
+            action: 'add',
+            image_data: dataUrl,
+            caption: (captionInput?.value || '').trim(),
+            instagram_url: (urlInput?.value || '').trim(),
+          }),
+        });
+        IG_GALLERY_ADMIN.items = res.items || [];
+        renderAdminInstagramGallery();
+        if (fileInput) fileInput.value = '';
+        if (captionInput) captionInput.value = '';
+        if (urlInput) urlInput.value = '';
+        showAgendaToast('Foto aggiunta alla Galleria Instagram sul sito ✓');
+      } catch (err) {
+        showAgendaToast(err.message || 'Errore caricamento foto', 'error');
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = '+ Aggiungi Foto';
+        }
+      }
+    });
+  }
+
+  loadAdminInstagramGallery();
 }
