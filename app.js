@@ -1903,20 +1903,12 @@ function initInstagramGalleryCanvas() {
     track.innerHTML = loopItems
       .map((item) => {
         const img = escapePublicHtml(item.image_url || 'assets/nails-editorial.jpg');
-        const cap = escapePublicHtml(item.caption || 'Giulia Beauty Studio — Nails & Makeup ♡');
-        const href = escapePublicHtml(item.instagram_url || 'https://www.instagram.com/giuliabeautystudio_bergamo/');
+        const cap = escapePublicHtml(item.caption || '');
         return `
-          <a class="ig-post-card" href="${href}" target="_blank" rel="noopener">
-            <img src="${img}" alt="${cap}" loading="lazy" />
-            <span class="ig-post-badge">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/></svg>
-              @giuliabeautystudio_bergamo
-            </span>
-            <div class="ig-post-overlay">
-              <span class="ig-post-caption">${cap}</span>
-              <span class="ig-post-cta">Apri su Instagram ↗</span>
-            </div>
-          </a>`;
+          <div class="ig-post-card">
+            <img src="${img}" alt="${cap || 'Giulia Beauty Studio'}" loading="lazy" draggable="false" />
+            ${cap ? `<div class="ig-post-overlay"><span class="ig-post-caption">${cap}</span></div>` : ''}
+          </div>`;
       })
       .join('');
   };

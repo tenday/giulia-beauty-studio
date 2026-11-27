@@ -10003,7 +10003,6 @@ function initAdminInstagramGallery() {
       e.preventDefault();
       const fileInput = document.getElementById('igGalleryFileInput');
       const captionInput = document.getElementById('igGalleryCaptionInput');
-      const urlInput = document.getElementById('igGalleryUrlInput');
       const btn = document.getElementById('igGalleryUploadBtn');
       const file = fileInput?.files?.[0];
       if (!file) {
@@ -10022,15 +10021,13 @@ function initAdminInstagramGallery() {
             action: 'add',
             image_data: dataUrl,
             caption: (captionInput?.value || '').trim(),
-            instagram_url: (urlInput?.value || '').trim(),
           }),
         });
         IG_GALLERY_ADMIN.items = res.items || [];
         renderAdminInstagramGallery();
         if (fileInput) fileInput.value = '';
         if (captionInput) captionInput.value = '';
-        if (urlInput) urlInput.value = '';
-        showAgendaToast('Foto aggiunta alla Galleria Instagram sul sito ✓');
+        showAgendaToast('Foto aggiunta alla Galleria Lavori sul sito ✓');
       } catch (err) {
         showAgendaToast(err.message || 'Errore caricamento foto', 'error');
       } finally {
