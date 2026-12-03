@@ -117,7 +117,7 @@ async function runApiSuite() {
     assert.strictEqual(sara.weekly_schedule[0].enabled, false);
 
     // Day-specific 15-min slot checks aligned to weekly working hours
-    const monSlots = await req('GET', `/api/public/slots?date=2026-11-30&duration=60&operator_id=${sara.id}`);
+    const monSlots = await req('GET', `/api/public/slots?date=2026-12-14&duration=60&operator_id=${sara.id}`);
     assert.strictEqual(monSlots.json.closed, false);
     assert.strictEqual(monSlots.json.step_minutes, 15);
     assert(monSlots.json.free_slots.includes('09:15'), 'Lunedì deve generare slot ogni 15 min (09:15)');
@@ -126,20 +126,20 @@ async function runApiSuite() {
     assert(!monSlots.json.booked_slots.includes('13:00'), 'Lunedì 13:00 deve risultare libero (09:00-15:00)');
     assert(monSlots.json.booked_slots.includes('16:00'), 'Lunedì 16:00 deve risultare fuori orario');
 
-    const monShort = await req('GET', `/api/public/slots?date=2026-11-30&duration=40&operator_id=${sara.id}`);
+    const monShort = await req('GET', `/api/public/slots?date=2026-12-14&duration=40&operator_id=${sara.id}`);
     assert(monShort.json.free_slots.includes('14:15'), 'Lunedì 14:15 deve essere disponibile per un trattamento da 40 min');
 
-    const tueSlots = await req('GET', `/api/public/slots?date=2026-12-01&duration=60&operator_id=${sara.id}`);
+    const tueSlots = await req('GET', `/api/public/slots?date=2026-12-15&duration=60&operator_id=${sara.id}`);
     assert.strictEqual(tueSlots.json.closed, true);
     assert.deepStrictEqual(tueSlots.json.free_slots, []);
 
-    const nextAvailRes = await req('GET', `/api/public/next-available?from=2026-12-01&duration=60&operator_id=${sara.id}`);
+    const nextAvailRes = await req('GET', `/api/public/next-available?from=2026-12-15&duration=60&operator_id=${sara.id}`);
     assert.strictEqual(nextAvailRes.status, 200);
     assert.strictEqual(nextAvailRes.json.found, true);
-    assert.strictEqual(nextAvailRes.json.date, '2026-12-02');
+    assert.strictEqual(nextAvailRes.json.date, '2026-12-16');
     assert(nextAvailRes.json.available_count > 0 && /^\d{2}:\d{2}$/.test(nextAvailRes.json.first_slot));
 
-    const thuSlots = await req('GET', `/api/public/slots?date=2026-12-03&duration=60&operator_id=${sara.id}`);
+    const thuSlots = await req('GET', `/api/public/slots?date=2026-12-17&duration=60&operator_id=${sara.id}`);
     assert(thuSlots.json.booked_slots.includes('11:00'), 'Giovedì 11:00 deve risultare fuori orario (13:00-21:00)');
     assert(thuSlots.json.free_slots.includes('13:15'), 'Giovedì deve includere 13:15');
     assert(!thuSlots.json.booked_slots.includes('19:30'), 'Giovedì 19:30 deve risultare libero (13:00-21:00)');
@@ -204,7 +204,7 @@ async function runApiSuite() {
     assert.strictEqual(saraUpdated.weekly_schedule[3].break_start, '13:00');
     assert.strictEqual(saraUpdated.weekly_schedule[3].break_end, '14:00');
 
-    const testDate = '2026-12-02';
+    const testDate = '2026-12-16';
     const absRes = await req('POST', '/api/admin/absences', {
       action: 'create',
       operator_id: sara.id,

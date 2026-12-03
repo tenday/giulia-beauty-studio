@@ -43,6 +43,33 @@
       "postalCode": "24040",
       "addressCountry": "IT"
     },
+    "geo": {
+      "@type": "GeoCoordinates",
+      "latitude": 45.6033,
+      "longitude": 9.6152
+    },
+    "areaServed": [
+      "Verdellino",
+      "Zingonia",
+      "Osio Sotto",
+      "Osio Sopra",
+      "Dalmine",
+      "Treviglio",
+      "Stezzano",
+      "Bergamo"
+    ],
+    "hasOfferCatalog": {
+      "@type": "OfferCatalog",
+      "name": "Servizi Estetici Giulia Beauty Studio",
+      "itemListElement": [
+        { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Manicure e Smalto Semipermanente" } },
+        { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Ricostruzione Unghie in Gel e Refill" } },
+        { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Pedicure Estetica e Pedicure Spa" } },
+        { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Laminazione Ciglia, Sopracciglia ed Extension" } },
+        { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Epilazione Classica e Ceretta Brasiliana" } },
+        { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Trattamenti Viso e Make Up Sposa e Cerimonia" } }
+      ]
+    },
     "openingHoursSpecification": [
       { "@type": "OpeningHoursSpecification", "dayOfWeek": "Monday", "opens": "09:00", "closes": "15:00" },
       { "@type": "OpeningHoursSpecification", "dayOfWeek": "Wednesday", "opens": "09:00", "closes": "18:00" },
@@ -67,7 +94,47 @@
   <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=1" />
   <meta name="theme-color" content="#5A222B" />
 
-  <link rel="stylesheet" href="styles.css?v=7" />
+  <link rel="stylesheet" href="styles.css?v=8" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "Dove si trova Giulia Beauty Studio e quali sono gli orari di apertura?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Giulia Beauty Studio si trova a Verdellino (BG) in Via Principe Amedeo 17. È aperto Lunedì 09:00–15:00, Mercoledì 09:00–18:00, Giovedì 13:00–21:00, Venerdì 09:00–19:00 e Sabato 08:00–18:00 (chiuso Martedì e Domenica)."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Come posso prenotare o spostare un appuntamento?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Puoi prenotare direttamente online dal listino sul sito scegliendo trattamenti, giorno e orario in tempo reale, oppure scriverci su WhatsApp al +39 331 504 5135. Per spostamenti o disdette ti chiediamo cortesemente di avvisarci con almeno 24 ore di anticipo."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Quali trattamenti Nails, Ciglia e Make Up offrite a Verdellino?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Offriamo manicure e pedicure estetica o spa, smalto semipermanente classico e rinforzato, copertura e ricostruzione unghie in gel, refill, laminazione ciglia e sopracciglia, epilazione classica e brasiliana, trattamenti viso e make up sposa e cerimonia."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Posso acquistare una Gift Card e quali pagamenti accettate?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Sì, puoi personalizzare una Gift Card direttamente dal sito e ritirarla in studio o riceverla in formato digitale. Accettiamo pagamenti in studio (contanti, carta/POS) e pagamenti online sicuri."
+        }
+      }
+    ]
+  }
+  </script>
 </head>
 <body>
 
@@ -159,9 +226,9 @@
             />
           </div>
 
-          <h2 class="hero-headline">
+          <h1 class="hero-headline">
             L’arte della cura estetica, <em>disegnata su di te.</em>
-          </h2>
+          </h1>
           <p class="hero-lead">
             Nel cuore di <strong>Verdellino (BG)</strong> in Via Principe Amedeo 17, Giulia Beauty Studio ti accoglie per valorizzare la tua bellezza unica: dalla perfezione sartoriale di mani e piedi alla laminazione ciglia, dall’epilazione brasiliana ultra-delicata al make up sposa e cerimonia.
           </p>
@@ -196,7 +263,10 @@
         <div class="hero-visual-column">
           <div class="hero-arch-frame">
             <div class="hero-arch-inner">
-              <img src="assets/hero-editorial.jpg" alt="Ritratto editoriale Giulia Beauty Studio — manicure rose nude e sguardo luminoso" />
+              <picture>
+                <source srcset="assets/hero-editorial.webp" type="image/webp" />
+                <img src="assets/hero-editorial.jpg" alt="Ritratto editoriale Giulia Beauty Studio — manicure rose nude e sguardo luminoso" fetchpriority="high" decoding="async" />
+              </picture>
             </div>
 
             <div class="hero-floating-card" id="heroFloatingCard">
@@ -306,10 +376,16 @@
       <div class="editorial-split">
         <div class="editorial-gallery-pair">
           <div class="editorial-img-card">
-            <img src="assets/nails-editorial.jpg" alt="Manicure spa di lusso su pietra di travertino" loading="lazy" />
+            <picture>
+              <source srcset="assets/nails-editorial.webp" type="image/webp" />
+              <img src="assets/nails-editorial.jpg" alt="Manicure spa di lusso su pietra di travertino" loading="lazy" decoding="async" />
+            </picture>
           </div>
           <div class="editorial-img-card">
-            <img src="assets/rituals-editorial.jpg" alt="Strumenti di bellezza in quarzo rosa e pennelli rose gold" loading="lazy" />
+            <picture>
+              <source srcset="assets/rituals-editorial.webp" type="image/webp" />
+              <img src="assets/rituals-editorial.jpg" alt="Strumenti di bellezza in quarzo rosa e pennelli rose gold" loading="lazy" decoding="async" />
+            </picture>
           </div>
         </div>
 
@@ -548,6 +624,35 @@
             </a>
           </div>
         </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         DOMANDE FREQUENTI (FAQ LOCALI & INFO UTILI)
+         ==================================================================== -->
+    <section class="section-container" id="faq-atelier">
+      <div class="section-header-center">
+        <span class="section-eyebrow">Informazioni Utili</span>
+        <h2 class="section-title">Domande Frequenti</h2>
+        <div class="heart-divider" aria-hidden="true"><span>♡</span></div>
+      </div>
+      <div class="faq-atelier-list">
+        <details class="faq-item">
+          <summary>Dove si trova Giulia Beauty Studio e quali sono gli orari di apertura?</summary>
+          <p>Siamo a <strong>Verdellino (BG)</strong> in <strong>Via Principe Amedeo 17</strong> (comodo anche da Zingonia, Osio Sotto, Dalmine, Treviglio e Bergamo). Orari: Lunedì 09:00–15:00, Mercoledì 09:00–18:00, Giovedì 13:00–21:00, Venerdì 09:00–19:00, Sabato 08:00–18:00. Martedì e Domenica chiuso.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Come posso prenotare o spostare un appuntamento?</summary>
+          <p>Puoi selezionare i trattamenti direttamente dal listino online, scegliere giorno e fascia oraria libera e confermare in 1 minuto, oppure scriverci su WhatsApp al <strong>+39 331 504 5135</strong>. Per modifiche o disdette ti chiediamo di avvisarci con almeno 24 ore di anticipo.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Quali trattamenti Nails, Ciglia e Make Up offrite in studio?</summary>
+          <p>Realizziamo manicure e pedicure estetica/spa, smalto semipermanente classico e rinforzato, copertura e ricostruzione unghie in gel, refill, laminazione ciglia e sopracciglia, epilazione classica e brasiliana, trattamenti viso e make up sposa e cerimonia.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Posso regalare una Gift Card e quali pagamenti accettate?</summary>
+          <p>Sì! Nella sezione <strong>Gift Atelier</strong> puoi personalizzare l’importo e la dedica della tua Gift Card. In studio accettiamo contanti e carte/POS, oltre al pagamento online sicuro al momento della prenotazione.</p>
+        </details>
       </div>
     </section>
   </main>

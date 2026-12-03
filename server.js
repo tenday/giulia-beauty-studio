@@ -94,6 +94,14 @@ if (process.env.TRUST_PROXY !== 'false') {
 }
 
 app.disable('x-powered-by');
+// Canonicalize www -> apex domain with HTTP 301 for SEO
+app.use((req, res, next) => {
+  const host = String(req.hostname || '').toLowerCase();
+  if (host === 'www.giuliabeautystudio.com') {
+    return res.redirect(301, `https://giuliabeautystudio.com${req.originalUrl || '/'}`);
+  }
+  return next();
+});
 app.use(
   express.json({
     limit: '5mb',
