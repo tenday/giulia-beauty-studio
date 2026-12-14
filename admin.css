@@ -4619,3 +4619,34 @@ body {
   gap: 6px;
   flex-wrap: wrap;
 }
+
+/* ==========================================================================
+   13" / 14" LAPTOP RESPONSIVE IMPROVEMENTS (1024px–1400px)
+   ========================================================================== */
+@media (max-width: 1380px) {
+  .admin-header-top {
+    padding: 10px 16px;
+    gap: 10px;
+  }
+
+  .admin-header-actions {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .admin-kpi-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    padding: 12px 16px;
+  }
+
+  .calendar-toolbar {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .calendar-view-controls {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+}
