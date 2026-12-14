@@ -94,7 +94,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=1" />
   <meta name="theme-color" content="#5A222B" />
 
-  <link rel="stylesheet" href="styles.css?v=8" />
+  <link rel="stylesheet" href="styles.css?v=9" />
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -238,8 +238,8 @@
               <span>Esplora &amp; Prenota Servizi</span>
               <span>→</span>
             </a>
-            <a href="https://wa.me/393315045135" target="_blank" rel="noopener" class="btn-secondary-luxury">
-              <span>♡ Scrivici su WhatsApp</span>
+            <a href="#consulente-bellezza" class="btn-secondary-luxury">
+              <span>✦ Consulenza Trattamento</span>
             </a>
           </div>
 
@@ -300,6 +300,13 @@
           <a href="#percorsi-esclusivi" class="listino-promo-pill" id="listinoPromoBanner">
             <span aria-hidden="true">♡</span>
             <span id="listinoPromoBannerText">Scopri le Promozioni del Mese</span>
+            <span aria-hidden="true">→</span>
+          </a>
+        </div>
+        <div class="listino-consult-cta-wrap">
+          <a href="#consulente-bellezza" class="listino-consult-pill">
+            <span aria-hidden="true">✦</span>
+            <span>Indecisa sul trattamento giusto? Fai la Consulenza guidata in 30 sec</span>
             <span aria-hidden="true">→</span>
           </a>
         </div>
@@ -390,44 +397,79 @@
         </div>
 
         <div class="concierge-quiz-box">
-          <span class="quiz-step-label">Consulente di Bellezza Digitale</span>
-          <h2 class="section-title concierge-heading">Non sai da dove iniziare?</h2>
+          <span class="quiz-step-label">✦ Consulenza Beauty Personalizzata</span>
+          <h2 class="section-title concierge-heading">Ti guidiamo al trattamento perfetto</h2>
           <p class="concierge-lead">
-            Scegli il tuo desiderio del momento: ti consigliamo subito la combinazione ideale dal listino di Giulia Beauty Studio.
+            Indecisa tra semipermanente, rinforzato o gel? Laminazione o extension? Rispondi a 3 domande veloci oppure descrivi la tua esigenza a parole tue.
           </p>
 
-          <div class="quiz-options-grid" id="conciergeOptions">
-            <button type="button" class="quiz-option-btn active" data-preset="mani-sguardo">
-              <strong>Mani Curate &amp; Sguardo</strong>
-              <span>Perfetta per ogni giorno con eleganza naturale</span>
+          <div class="consult-mode-tabs" role="tablist" aria-label="Modalità consulenza">
+            <button type="button" class="consult-mode-tab active" id="consultModeGuidedBtn" role="tab" aria-selected="true">
+              🧭 Percorso Guidato (30 sec)
             </button>
-            <button type="button" class="quiz-option-btn" data-preset="seta-brasiliana">
-              <strong>Pelle di Seta Delicata</strong>
-              <span>Epilazione con resina brasiliana indolore</span>
-            </button>
-            <button type="button" class="quiz-option-btn" data-preset="cerimonia-glam">
-              <strong>Ospite d’Onore / Cerimonia</strong>
-              <span>Make up cerimonia, unghie in gel e ciglia</span>
-            </button>
-            <button type="button" class="quiz-option-btn" data-preset="pausa-spa">
-              <strong>Pausa Rigenerante Spa</strong>
-              <span>Manicure Spa, Pedicure Spa e Viso Relax</span>
+            <button type="button" class="consult-mode-tab" id="consultModeFreeBtn" role="tab" aria-selected="false">
+              ✦ Chiedi alla Consulente AI
             </button>
           </div>
 
-          <div class="quiz-recommendation-box" id="conciergeResultBox">
-            <div class="concierge-rec-info">
-              <span class="concierge-rec-eyebrow">Consiglio Su Misura</span>
-              <h4 id="conciergeTitle" class="concierge-rec-title">
-                Manicure + Semipermanente &amp; Mappatura Sopracciglia + Tinta
-              </h4>
-              <p id="conciergeMeta" class="concierge-rec-meta">
-                2 Trattamenti • Totale <strong>58 €</strong>
-              </p>
+          <!-- MODE 1: INTERACTIVE STEP-BY-STEP DIAGNOSTIC CONSULTATION -->
+          <div id="consultGuidedPane" class="consult-pane">
+            <div class="consult-progress-head">
+              <div class="consult-progress-track" aria-hidden="true">
+                <div class="consult-progress-fill" id="consultStepBar" style="width:33%;"></div>
+              </div>
+              <div class="consult-progress-row">
+                <span class="consult-step-badge" id="consultStepLabel">Passo 1 di 3</span>
+                <button type="button" class="consult-back-btn" id="consultBackBtn" hidden>← Indietro</button>
+              </div>
             </div>
-            <button type="button" class="btn-primary-luxury btn-concierge-add" id="conciergeAddBtn">
-              + Aggiungi Consiglio
-            </button>
+            <h3 class="consult-question-title" id="consultQuestionTitle">Di cosa desideri prenderti cura oggi?</h3>
+            <div class="quiz-options-grid" id="consultOptionsGrid"></div>
+          </div>
+
+          <!-- MODE 2: FREE-TEXT AI BEAUTY CONSULTANT -->
+          <div id="consultFreePane" class="consult-pane" hidden>
+            <form id="consultFreeForm" class="consult-free-form">
+              <label for="consultFreeInput" class="consult-free-label">Raccontaci com’è la tua situazione o che risultato vuoi ottenere:</label>
+              <textarea
+                id="consultFreeInput"
+                class="consult-free-textarea"
+                rows="3"
+                maxlength="400"
+                placeholder="Es. Ho le unghie che si sfaldano facilmente e vorrei un colore naturale che duri 3 settimane..."
+                required
+              ></textarea>
+              <div class="consult-free-chips" id="consultFreeChips">
+                <button type="button" class="consult-chip" data-q="Ho le unghie fragili che si sfaldano facilmente, cosa mi consigli tra semipermanente e gel?">Unghie che si sfaldano</button>
+                <button type="button" class="consult-chip" data-q="Ho le unghie corte e vorrei allungarle con un effetto naturale ed elegante">Unghie corte da allungare</button>
+                <button type="button" class="consult-chip" data-q="Vorrei ciglia curve e naturali senza mettere il mascara ogni mattina">Ciglia naturali senza mascara</button>
+                <button type="button" class="consult-chip" data-q="Ho la pelle molto sensibile per la ceretta inguine e ascelle">Epilazione pelle sensibile</button>
+                <button type="button" class="consult-chip" data-q="Tra due settimane ho una cerimonia importante e vorrei trucco, mani e sguardo impeccabili">Look completo cerimonia</button>
+              </div>
+              <button type="submit" class="btn-primary-luxury consult-submit-btn" id="consultFreeSubmitBtn">
+                ✦ Ricevi Consulenza Su Misura
+              </button>
+            </form>
+          </div>
+
+          <!-- UNIFIED PERSONALIZED RECOMMENDATION CARD -->
+          <div class="consult-result-panel" id="consultResultPanel" hidden>
+            <div class="consult-result-head">
+              <span class="concierge-rec-eyebrow" id="consultResultBadge">✦ Consiglio Su Misura di Giulia</span>
+              <button type="button" class="consult-restart-btn" id="consultRestartBtn">↺ Nuova consulenza</button>
+            </div>
+            <h4 class="consult-result-title" id="consultResultTitle"></h4>
+            <p class="consult-result-explanation" id="consultResultExplanation"></p>
+            <div class="consult-result-tip" id="consultResultTip" hidden></div>
+
+            <div class="consult-result-list" id="consultResultList"></div>
+
+            <div class="consult-result-footer">
+              <p class="concierge-rec-meta" id="consultResultMeta"></p>
+              <button type="button" class="btn-primary-luxury" id="consultAddSelectedBtn">
+                ♡ Aggiungi alla Beauty Bag &amp; Prenota
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -960,6 +1002,6 @@
   <script src="gbs-loader.js?v=1"></script>
   <script src="catalog.js?v=2"></script>
   <script src="legal-content.js?v=2"></script>
-  <script src="app.js?v=15"></script>
+  <script src="app.js?v=16"></script>
 </body>
 </html>

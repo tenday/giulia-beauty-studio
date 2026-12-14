@@ -116,8 +116,22 @@ async function runApiSuite() {
     assert.strictEqual(sara.weekly_schedule[6].end, '18:00');
     assert.strictEqual(sara.weekly_schedule[0].enabled, false);
 
+    // Compute dynamic future week (Mon-Thu at least 14 days ahead) so CI never expires over time
+    const futureBase = new Date(Date.now() + 14 * 86400000);
+    while (futureBase.getUTCDay() !== 1) futureBase.setUTCDate(futureBase.getUTCDate() + 1);
+    const fmtIso = (d) => d.toISOString().slice(0, 10);
+    const addUtcDays = (d, n) => {
+      const c = new Date(d.getTime());
+      c.setUTCDate(c.getUTCDate() + n);
+      return fmtIso(c);
+    };
+    const futMon = fmtIso(futureBase);
+    const futTue = addUtcDays(futureBase, 1);
+    const futWed = addUtcDays(futureBase, 2);
+    const futThu = addUtcDays(futureBase, 3);
+
     // Day-specific 15-min slot checks aligned to weekly working hours
-    const monSlots = await req('GET', `/api/public/slots?date=2026-12-14&duration=60&operator_id=${sara.id}`);
+    const monSlots = await req('GET', `/api/public/slots?date=${futMon}&duration=60&operator_id=${sara.id}`);
     assert.strictEqual(monSlots.json.closed, false);
     assert.strictEqual(monSlots.json.step_minutes, 15);
     assert(monSlots.json.free_slots.includes('09:15'), 'Lunedì deve generare slot ogni 15 min (09:15)');
@@ -126,20 +140,20 @@ async function runApiSuite() {
     assert(!monSlots.json.booked_slots.includes('13:00'), 'Lunedì 13:00 deve risultare libero (09:00-15:00)');
     assert(monSlots.json.booked_slots.includes('16:00'), 'Lunedì 16:00 deve risultare fuori orario');
 
-    const monShort = await req('GET', `/api/public/slots?date=2026-12-14&duration=40&operator_id=${sara.id}`);
+    const monShort = await req('GET', `/api/public/slots?date=${futMon}&duration=40&operator_id=${sara.id}`);
     assert(monShort.json.free_slots.includes('14:15'), 'Lunedì 14:15 deve essere disponibile per un trattamento da 40 min');
 
-    const tueSlots = await req('GET', `/api/public/slots?date=2026-12-15&duration=60&operator_id=${sara.id}`);
+    const tueSlots = await req('GET', `/api/public/slots?date=${futTue}&duration=60&operator_id=${sara.id}`);
     assert.strictEqual(tueSlots.json.closed, true);
     assert.deepStrictEqual(tueSlots.json.free_slots, []);
 
-    const nextAvailRes = await req('GET', `/api/public/next-available?from=2026-12-15&duration=60&operator_id=${sara.id}`);
+    const nextAvailRes = await req('GET', `/api/public/next-available?from=${futTue}&duration=60&operator_id=${sara.id}`);
     assert.strictEqual(nextAvailRes.status, 200);
     assert.strictEqual(nextAvailRes.json.found, true);
-    assert.strictEqual(nextAvailRes.json.date, '2026-12-16');
+    assert.strictEqual(nextAvailRes.json.date, futWed);
     assert(nextAvailRes.json.available_count > 0 && /^\d{2}:\d{2}$/.test(nextAvailRes.json.first_slot));
 
-    const thuSlots = await req('GET', `/api/public/slots?date=2026-12-17&duration=60&operator_id=${sara.id}`);
+    const thuSlots = await req('GET', `/api/public/slots?date=${futThu}&duration=60&operator_id=${sara.id}`);
     assert(thuSlots.json.booked_slots.includes('11:00'), 'Giovedì 11:00 deve risultare fuori orario (13:00-21:00)');
     assert(thuSlots.json.free_slots.includes('13:15'), 'Giovedì deve includere 13:15');
     assert(!thuSlots.json.booked_slots.includes('19:30'), 'Giovedì 19:30 deve risultare libero (13:00-21:00)');
@@ -204,7 +218,7 @@ async function runApiSuite() {
     assert.strictEqual(saraUpdated.weekly_schedule[3].break_start, '13:00');
     assert.strictEqual(saraUpdated.weekly_schedule[3].break_end, '14:00');
 
-    const testDate = '2026-12-16';
+    const testDate = futWed;
     const absRes = await req('POST', '/api/admin/absences', {
       action: 'create',
       operator_id: sara.id,
@@ -432,7 +446,7 @@ async function runApiSuite() {
     assert.strictEqual(Number(foundHero.show_on_hero), 1);
 
     // Public booking with promo_id must use server authoritative promo_price (59, ignoring client 1)
-    const promoBookDate = '2026-12-07'; // Monday (Giulia open 09:00-15:00)
+    const promoBookDate = '2026-12-21'; // Monday (Giulia open 09:00-15:00)
     const promoBook = await req('POST', '/api/public/book', {
       mode: 'booking',
       appointment_date: promoBookDate,
@@ -658,7 +672,7 @@ async function runApiSuite() {
     const adminPromoApptRes = await req('POST', '/api/admin/appointments', {
       action: 'create',
       operator_id: sara.id,
-      appointment_date: '2026-12-12',
+      appointment_date: '2026-12-26',
       start_time: '10:00',
       duration_minutes: 105,
       services: [
@@ -684,7 +698,7 @@ async function runApiSuite() {
 
     const publicPromoBookRes = await req('POST', '/api/public/book', {
       mode: 'booking',
-      appointment_date: '2026-12-12',
+      appointment_date: '2026-12-26',
       start_time: '15:00',
       duration_minutes: 90,
       operator_id: sara.id,
@@ -707,7 +721,7 @@ async function runApiSuite() {
     });
     assert.strictEqual(publicPromoBookRes.status, 201);
 
-    const promoDayAppts = await req('GET', '/api/admin/appointments?start_date=2026-12-12&end_date=2026-12-12');
+    const promoDayAppts = await req('GET', '/api/admin/appointments?start_date=2026-12-26&end_date=2026-12-26');
     assert.strictEqual(promoDayAppts.status, 200);
     const savedAdminPromo = promoDayAppts.json.appointments.find((a) => a.client_name === 'Elena PromoAdmin');
     const savedWebPromo = promoDayAppts.json.appointments.find((a) => a.booking_code === publicPromoBookRes.json.booking_code);
@@ -1612,6 +1626,22 @@ async function runApiSuite() {
     const delGalRes = await req('POST', '/api/admin/gallery', { action: 'delete', id: addedGalId });
     assert.strictEqual(delGalRes.status, 200);
     assert.strictEqual(delGalRes.json.items.length, 0);
+
+    // 25. Public Beauty Consultation API (deterministic catalog-grounded recommendation)
+    process.env.GBS_DISABLE_PUBLIC_AI = '1';
+    const consultRes = await fetch(`${baseUrl}/api/public/consultation`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: 'Ho le unghie fragili che si sfaldano facilmente e vorrei un semipermanente' }),
+    });
+    assert.strictEqual(consultRes.status, 200);
+    const consultJson = await consultRes.json();
+    assert.strictEqual(consultJson.ok, true);
+    assert(Array.isArray(consultJson.primary_services) && consultJson.primary_services.length >= 1);
+    assert(
+      consultJson.primary_services.some((s) => s.id === 'nails-13' || s.id === 'nails-14'),
+      'Per unghie fragili deve consigliare semipermanente rinforzato o copertura gel'
+    );
 
     console.log('[CI] API Regression Suite OK');
   } finally {

@@ -872,16 +872,9 @@ function renderPublicCategoryPills() {
 }
 
 function updateConciergeMetaUi() {
-  const conciergeTitleEl = document.getElementById('conciergeTitle');
-  const conciergeMetaEl = document.getElementById('conciergeMeta');
-  const preset = CONCIERGE_PRESETS[activeConciergePreset];
-  if (!preset || !conciergeTitleEl || !conciergeMetaEl) return;
-  const map = getServiceMap();
-  const matched = preset.ids.filter((id) => map.has(id));
-  const idsToUse = matched.length > 0 ? matched : [];
-  const total = idsToUse.reduce((sum, id) => sum + Number(map.get(id)?.price || 0), 0);
-  conciergeTitleEl.textContent = preset.title;
-  conciergeMetaEl.innerHTML = `${idsToUse.length || preset.ids.length} Trattamenti • Totale <strong>${formatEurPublic(total)}</strong>`;
+  if (typeof refreshActiveConsultationPricing === 'function') {
+    refreshActiveConsultationPricing();
+  }
 }
 
 async function loadPublicCatalog() {
@@ -960,27 +953,8 @@ function initApp() {
     addMultipleServices(['nails-12', 'lashes-1'], true);
   });
 
-  // Concierge Quiz Logic
-  const conciergeOptionsEl = document.getElementById('conciergeOptions');
-  const conciergeTitleEl = document.getElementById('conciergeTitle');
-  const conciergeMetaEl = document.getElementById('conciergeMeta');
-  const conciergeAddBtn = document.getElementById('conciergeAddBtn');
-
-  conciergeOptionsEl.querySelectorAll('.quiz-option-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      conciergeOptionsEl.querySelectorAll('.quiz-option-btn').forEach((b) => b.classList.remove('active'));
-      btn.classList.add('active');
-      activeConciergePreset = btn.dataset.preset;
-      updateConciergeMetaUi();
-    });
-  });
-
-  conciergeAddBtn.addEventListener('click', () => {
-    const preset = CONCIERGE_PRESETS[activeConciergePreset];
-    if (preset) {
-      addMultipleServices(preset.ids, true);
-    }
-  });
+  // Interactive Guided + AI Beauty Consultation
+  initBeautyConsultationWidget();
 
   // Gift Card Live Customizer
   const gcAmountChips = document.getElementById('gcAmountChips');
@@ -2018,3 +1992,869 @@ function initInstagramGalleryCanvas() {
 }
 
 document.addEventListener('DOMContentLoaded', initInstagramGalleryCanvas);
+
+
+/* ==========================================================================
+   INTERACTIVE GUIDED & AI BEAUTY CONSULTATION ENGINE
+   ========================================================================== */
+const CONSULT_STATE = {
+  mode: 'guided', // 'guided' | 'free'
+  area: '',
+  step2: '',
+  lastRecommendation: null,
+};
+
+const CONSULT_AREAS = [
+  { id: 'nails', icon: '💅', title: 'Mani & Unghie', desc: 'Semipermanente, rinforzato, gel, refill o ricostruzione' },
+  { id: 'feet', icon: '🦶', title: 'Piedi & Pedicure', desc: 'Estetica, Spa rilassante o cura profonda talloni/callosità' },
+  { id: 'lashes', icon: '✨', title: 'Ciglia & Sopracciglia', desc: 'Laminazione classica/coreana, extension, henné o mappatura' },
+  { id: 'epilation', icon: '🌸', title: 'Epilazione', desc: 'Ceretta classica o resina brasiliana ultra-delicata' },
+  { id: 'face_makeup', icon: '💆‍♀️', title: 'Viso & Make Up', desc: 'Pulizia viso, relax, cerimonia, trucco giorno o sposa' },
+];
+
+const CONSULT_STEP2 = {
+  nails: {
+    question: 'Come sono le tue unghie naturali in questo momento?',
+    options: [
+      { id: 'healthy', title: 'Sane e di lunghezza naturale', desc: 'Non si spezzano facilmente, voglio curarle o colorarle' },
+      { id: 'fragile', title: 'Fragili, sottili o si sfaldano', desc: 'Ho bisogno di rinforzarle e far durare il colore' },
+      { id: 'refill', title: 'Ho già il gel (devo fare il ritocco)', desc: 'Devo rinnovare la ricrescita del mio gel attuale' },
+      { id: 'short', title: 'Corte / onicofagia — voglio allungarle', desc: 'Desidero una forma più slanciata con ricostruzione' },
+    ],
+  },
+  feet: {
+    question: 'Di cosa hanno più bisogno i tuoi piedi oggi?',
+    options: [
+      { id: 'aesthetic', title: 'Ordine estetico & freschezza', desc: 'Cura accurata dell’unghia e aspetto sempre impeccabile' },
+      { id: 'spa', title: 'Relax Spa & coccola nutriente', desc: 'Bagno aromatico, scrub levigante, impacco e massaggio' },
+      { id: 'deep', title: 'Callosità o talloni secchi', desc: 'Trattamento profondo e mirato per il benessere del piede' },
+    ],
+  },
+  lashes: {
+    question: 'Quale parte dello sguardo vuoi valorizzare?',
+    options: [
+      { id: 'lashes_only', title: 'Solo Ciglia', desc: 'Curvatura naturale effetto mascara oppure volume intenso' },
+      { id: 'brows_only', title: 'Solo Sopracciglia', desc: 'Definizione arcata, riempimento o laminazione' },
+      { id: 'both', title: 'Sguardo Completo (Ciglia + Sopracciglia)', desc: 'Armonia totale tra ciglia e arcata sopraccigliare' },
+    ],
+  },
+  epilation: {
+    question: 'Com’è la sensibilità della tua pelle nelle zone da trattare?',
+    options: [
+      { id: 'sensitive', title: 'Sensibile / zone delicate / temo il dolore', desc: 'Consigliamo la Resina Brasiliana: ingloba il pelo senza strappare la pelle' },
+      { id: 'normal', title: 'Normale / preferisco ceretta classica', desc: 'Epilazione rapida, pulita ed efficace su gambe e corpo' },
+    ],
+  },
+  face_makeup: {
+    question: 'Qual è il tuo obiettivo o la tua occasione?',
+    options: [
+      { id: 'skincare', title: 'Cura e luminosità del Viso', desc: 'Purificare la pelle o concedermi una pausa relax' },
+      { id: 'event', title: 'Cerimonia, Laurea o Evento', desc: 'Trucco elegante, fotografico e a lunghissima tenuta' },
+      { id: 'bride', title: 'Sono la Sposa!', desc: 'Percorso dedicato per il giorno più bello' },
+    ],
+  },
+};
+
+function getConsultStep3Config(area, step2) {
+  if (area === 'nails') {
+    if (step2 === 'healthy') {
+      return {
+        question: 'Che risultato finale desideri sulle mani?',
+        options: [
+          { id: 'natural', title: 'Solo cura al naturale (senza smalto)', desc: 'Cuticole ordinate e mani morbide' },
+          { id: 'spa', title: 'Rituale Spa rilassante / smalto classico', desc: 'Scrub, maschera nutriente e massaggio mani' },
+          { id: 'semi', title: 'Colore brillante 2–3 settimane', desc: 'Semipermanente ultra-glossy sottile e naturale' },
+          { id: 'gel_cover', title: 'Massima resistenza su lunghezza naturale', desc: 'Copertura protettiva in gel senza allungare' },
+        ],
+      };
+    }
+    if (step2 === 'fragile') {
+      return {
+        question: 'Quanto rinforzo preferisci per proteggerle?',
+        options: [
+          { id: 'reinforced', title: 'Rinforzo naturale & elegante', desc: 'Semipermanente rinforzato con leggera bombatura protettiva' },
+          { id: 'gel_cover', title: 'Scudo extra-resistente in Gel', desc: 'Copertura in gel ideale se lavori molto con le mani' },
+          { id: 'spa_care', title: 'Cura rigenerante senza gel', desc: 'Manicure Spa nutriente per far respirare l’unghia' },
+        ],
+      };
+    }
+    if (step2 === 'refill') {
+      return {
+        question: 'Che stile scegli per questo ritocco?',
+        options: [
+          { id: 'simple', title: 'Colore unico o Nude pulito', desc: 'Finitura monocromatica raffinata e minimal' },
+          { id: 'nailart', title: 'French, Babyboomer o Nail Art', desc: 'Refill con decorazioni e lavorazioni personalizzate' },
+        ],
+      };
+    }
+    return {
+      question: 'Che lunghezza immagini per le tue nuove unghie?',
+      options: [
+        { id: 'medium', title: 'Lunghezza naturale / media', desc: 'Pratica per tutti i giorni ma super curata ed elegante' },
+        { id: 'long', title: 'Lunghezza slanciata / lunga', desc: 'Architettura scenografica dal design importante' },
+      ],
+    };
+  }
+
+  if (area === 'feet') {
+    if (step2 === 'spa') {
+      return {
+        question: 'Come vuoi rifinire le unghie dopo la Pedicure Spa?',
+        options: [
+          { id: 'none', title: 'Al naturale (senza smalto)', desc: 'Focus 100% benessere, scrub e massaggio' },
+          { id: 'polish', title: 'Con smalto classico', desc: 'Tocco di colore brillante dopo il percorso Spa' },
+          { id: 'semi', title: 'Con semipermanente lunga tenuta', desc: 'Piedi curati e colore impeccabile per settimane' },
+        ],
+      };
+    }
+    return {
+      question: 'Che finitura colore preferisci?',
+      options: [
+        { id: 'none', title: 'Al naturale (senza smalto)', desc: 'Unghia pulita, lucida e ordinata' },
+        { id: 'polish', title: 'Smalto classico', desc: 'Colore tradizionale facile da rimuovere a casa' },
+        { id: 'semi', title: 'Semipermanente brillante', desc: 'Asciugatura immediata e durata 3–4 settimane' },
+      ],
+    };
+  }
+
+  if (area === 'lashes') {
+    if (step2 === 'lashes_only') {
+      return {
+        question: 'Quale effetto desideri sulle ciglia?',
+        options: [
+          { id: 'lami', title: 'Curvatura naturale alla cheratina', desc: 'Esalta le tue ciglia vere con tintura inclusa' },
+          { id: 'korean', title: 'Sollevamento Coreano ultra-delicato', desc: 'Tecnica avanzata panoramica per ciglia dritte o delicate' },
+          { id: 'ext', title: 'Effetto intenso e voluminoso', desc: 'Extension ciglia sartoriali senza più usare il mascara' },
+        ],
+      };
+    }
+    if (step2 === 'brows_only') {
+      return {
+        question: 'Cosa vorresti migliorare delle sopracciglia?',
+        options: [
+          { id: 'lami_b', title: 'Pettinate, folte e ordinate', desc: 'Laminazione sopracciglia per un effetto pieno e fissato' },
+          { id: 'henna', title: 'Riempire piccoli vuoti', desc: 'Henné bio-tatuaggio delicato su pelo e pelle' },
+          { id: 'mapping', title: 'Ridisegnare la forma perfetta + tinta', desc: 'Studio dell’arcata su misura, epilazione e colore' },
+        ],
+      };
+    }
+    return {
+      question: 'Che intensità immagini per lo sguardo completo?',
+      options: [
+        { id: 'natural_duo', title: 'Naturale & Armonioso', desc: 'Laminazione ciglia + Mappatura e tinta sopracciglia' },
+        { id: 'korean_duo', title: 'Premium Coreana + Laminazione Brows', desc: 'Sollevamento coreano ciglia + laminazione sopracciglia' },
+        { id: 'glam_duo', title: 'Intenso & Magnetico', desc: 'Extension ciglia + Mappatura e definizione sopracciglia' },
+      ],
+    };
+  }
+
+  if (area === 'epilation') {
+    if (step2 === 'sensitive') {
+      return {
+        question: 'Quali zone delicate vuoi trattare con la Resina Brasiliana?',
+        options: [
+          { id: 'bikini_part', title: 'Inguine parziale (linea bikini)', desc: 'Delicatezza massima senza arrossamenti' },
+          { id: 'bikini_full', title: 'Inguine totale + Ascelle', desc: 'La combo più scelta con resina brasiliana' },
+          { id: 'face_bras', title: 'Viso (Baffetti + Sopracciglia)', desc: 'Resina specifica anti-rossore per il viso' },
+          { id: 'full_body_sens', title: 'Gambe + Inguine totale + Ascelle', desc: 'Gamba intera classica + zone delicate con brasiliana' },
+        ],
+      };
+    }
+    return {
+      question: 'Quali zone vuoi includere nella seduta?',
+      options: [
+        { id: 'legs_full', title: 'Gamba intera', desc: 'Pelle liscia e vellutata fino alla caviglia' },
+        { id: 'legs_half', title: 'Mezza gamba + Ascelle', desc: 'Ritocco veloce ed essenziale' },
+        { id: 'classic_combo', title: 'Gamba intera + Inguine + Ascelle', desc: 'Seduta completa in un unico appuntamento' },
+        { id: 'arms_face', title: 'Braccia + Baffetti + Sopracciglia', desc: 'Finitura ordinata parte alta e viso' },
+      ],
+    };
+  }
+
+  // face_makeup
+  if (step2 === 'skincare') {
+    return {
+      question: 'Di cosa ha più bisogno la tua pelle oggi?',
+      options: [
+        { id: 'clean', title: 'Purificazione profonda & luminosità', desc: 'Pulizia viso completa contro impurità e pelle spenta' },
+        { id: 'relax', title: 'Idratazione, relax & anti-stress', desc: 'Massaggio viso-collo-décolleté con attivi nutrienti' },
+      ],
+    };
+  }
+  if (step2 === 'event') {
+    return {
+      question: 'Che tipo di evento stai preparando?',
+      options: [
+        { id: 'ceremony_only', title: 'Cerimonia / Festa (solo Make Up)', desc: 'Trucco fotografico elegante ad alta tenuta' },
+        { id: 'ceremony_glam', title: 'Cerimonia Total Look (Make Up + Mani + Ciglia)', desc: 'Tutto pronto per brillare senza pensieri' },
+        { id: 'day_makeup', title: 'Evento di giorno / Shooting naturale', desc: 'Make up giorno luminoso e leggero' },
+      ],
+    };
+  }
+  return {
+    question: 'Come desideri strutturare il tuo percorso Sposa?',
+    options: [
+      { id: 'bride_makeup', title: 'Make Up Sposa con prova dedicata', desc: 'Studio morfologico, prova e trucco per il grande giorno' },
+      { id: 'bride_full', title: 'Percorso Sposa Completo (Make Up + Viso + Mani)', desc: 'Preparazione pelle, mani perfette e trucco sposa' },
+    ],
+  };
+}
+
+function buildGuidedRecommendation(area, step2, step3) {
+  const key = `${area}:${step2}:${step3}`;
+  const catalog = {
+    // NAILS
+    'nails:healthy:natural': {
+      headline: 'Manicure Sartoriale al Naturale',
+      explanation: 'Le tue unghie sono già sane: la Manicure classica riordina cuticole, forma e idratazione lasciando le mani curatissime senza appesantirle.',
+      tip: 'Puoi aggiungere uno smalto classico o trasformarla in Manicure Spa per un massaggio nutriente extra.',
+      primary: ['nails-1'],
+      optional: ['nails-2', 'nails-3'],
+    },
+    'nails:healthy:spa': {
+      headline: 'Rituale Manicure Spa Rigenerante',
+      explanation: 'La Manicure Spa abbina esfoliazione delicata, maschera nutriente e massaggio distensivo per mani morbide e luminose.',
+      tip: 'Se desideri anche un tocco di colore classico, puoi selezionare Manicure con smalto.',
+      primary: ['nails-3'],
+      optional: ['nails-2', 'lashes-6'],
+    },
+    'nails:healthy:semi': {
+      headline: 'Manicure + Semipermanente Ultra-Glossy',
+      explanation: 'Su unghie naturali sane il Semipermanente è la scelta ideale: sottile, brillante e impeccabile per 2–3 settimane senza spessore eccessivo.',
+      tip: 'Molte clienti lo abbinano a Mappatura Sopracciglia o Pedicure Estetica nella stessa seduta!',
+      primary: ['nails-12'],
+      optional: ['lashes-6', 'nails-8'],
+    },
+    'nails:healthy:gel_cover': {
+      headline: 'Copertura Protettiva in Gel',
+      explanation: 'La Copertura in Gel mantiene la tua lunghezza naturale donando una struttura ultra-resistente perfetta se desideri durata superiore.',
+      tip: 'Al prossimo appuntamento (dopo 3–4 settimane) ti basterà prenotare un Ritocco (Refill).',
+      primary: ['nails-14'],
+      optional: ['lashes-1', 'nails-8'],
+    },
+    'nails:fragile:reinforced': {
+      headline: 'Semipermanente Rinforzato Protettivo',
+      explanation: 'Avendo unghie che si sfaldano o si spezzano, la base strutturata rinforzata crea una leggera bombatura che le protegge mantenendo un aspetto sottile e naturale.',
+      tip: 'È il trattamento più amato da chi vuole far crescere le proprie unghie naturali senza rotture.',
+      primary: ['nails-13'],
+      optional: ['nails-3', 'lashes-6'],
+    },
+    'nails:fragile:gel_cover': {
+      headline: 'Copertura in Gel Alta Tenuta',
+      explanation: 'La Copertura in Gel crea uno scudo robusto sull’unghia naturale fragile, azzerando sfaldamenti e rotture anche con lavori manuali quotidiani.',
+      tip: 'Per un effetto ancora più curato puoi aggiungere la definizione sopracciglia nella stessa visita.',
+      primary: ['nails-14'],
+      optional: ['lashes-6', 'nails-8'],
+    },
+    'nails:fragile:spa_care': {
+      headline: 'Cura Intensiva Manicure Spa',
+      explanation: 'Se vuoi far riposare le unghie senza gel, la Manicure Spa con maschera nutriente e massaggio aiuta a riequilibrare cuticole e lamina.',
+      tip: 'Consiglio di Giulia: abbina quotidianamente un olio cuticole nutriente a casa.',
+      primary: ['nails-3'],
+      optional: ['viso-2'],
+    },
+    'nails:refill:simple': {
+      headline: 'Ritocco Gel (Unghie Semplici)',
+      explanation: 'Il Ritocco semplice ripristina l’architettura del tuo gel eliminando la ricrescita, con finitura monocromatica o nude elegante.',
+      tip: 'Ricorda: se decidi in studio di aggiungere french o nail art, scegli direttamente il Ritocco con lavorazioni extra.',
+      primary: ['nails-15'],
+      optional: ['lashes-6', 'nails-8'],
+    },
+    'nails:refill:nailart': {
+      headline: 'Ritocco Gel con Lavorazioni Extra',
+      explanation: 'Perfetto per rinnovare il tuo gel dedicando il tempo necessario a French, Babyboomer, sfumature o Nail Art ricercate.',
+      tip: 'Porta pure in studio una foto ispirazione: la personalizziamo sulla forma delle tue mani!',
+      primary: ['nails-16'],
+      optional: ['lashes-6'],
+    },
+    'nails:short:medium': {
+      headline: 'Ricostruzione Su Misura in Gel',
+      explanation: 'La Ricostruzione con cartina crea un allungamento armonioso e resistente anche partendo da unghie molto corte o onicofagiche.',
+      tip: 'Dopo 3 settimane potrai mantenerle perfette prenotando un semplice Ritocco.',
+      primary: ['nails-17'],
+      optional: ['lashes-6'],
+    },
+    'nails:short:long': {
+      headline: 'Ricostruzione Lunga dal Design Slanciato',
+      explanation: 'Pensata per chi desidera un allungamento importante con architettura bilanciata, forma slanciata e tenuta professionale.',
+      tip: 'Prevedi circa 2 ore di seduta in completo relax.',
+      primary: ['nails-18'],
+      optional: ['lashes-4'],
+    },
+
+    // FEET
+    'feet:aesthetic:none': {
+      headline: 'Pedicure Estetica Completa',
+      explanation: 'Riordina unghie e cuticole restituendo subito freschezza e ordine estetico ai piedi.',
+      tip: 'Perfetta da abbinare alla Manicure nella stessa seduta.',
+      primary: ['nails-4'],
+      optional: ['nails-1', 'nails-12'],
+    },
+    'feet:aesthetic:polish': {
+      headline: 'Pedicure Estetica + Smalto Classico',
+      explanation: 'Cura estetica completa del piede rifinita con il tuo colore di smalto classico preferito.',
+      tip: 'Se indossi scarpe chiuse porta calzature comode o opta per il semipermanente (asciuga subito in lampada!).',
+      primary: ['nails-5'],
+      optional: ['nails-2'],
+    },
+    'feet:aesthetic:semi': {
+      headline: 'Pedicure Estetica + Semipermanente',
+      explanation: 'Unghie perfette, asciugatura immediata in lampada e colore impeccabile per 3–4 settimane.',
+      tip: 'La scelta n. 1 tutto l’anno perché puoi rimettere subito le scarpe senza rovinare il colore!',
+      primary: ['nails-8'],
+      optional: ['nails-12'],
+    },
+    'feet:spa:none': {
+      headline: 'Pedicure Spa Benessere',
+      explanation: 'Un vero rituale rigenerante con bagno aromatico, scrub levigante, impacco idratante e massaggio rilassante.',
+      tip: 'Ideale dopo una settimana intensa o per rigenerare i piedi affaticati.',
+      primary: ['nails-6'],
+      optional: ['nails-3'],
+    },
+    'feet:spa:polish': {
+      headline: 'Pedicure Spa + Smalto Classico',
+      explanation: 'Tutto il benessere del percorso Pedicure Spa completato da una finitura luminosa con smalto classico.',
+      tip: 'Un ottimo regalo da concederti insieme alla Manicure Spa.',
+      primary: ['nails-7'],
+      optional: ['nails-3'],
+    },
+    'feet:spa:semi': {
+      headline: 'Pedicure + Semipermanente & Benessere',
+      explanation: 'Per unire piedi curati al top e smalto semipermanente a lunga tenuta, ti consigliamo la Pedicure Estetica + Semipermanente (oppure Profonda + Semipermanente se hai talloni secchi).',
+      tip: 'Il semipermanente sui piedi dura fino a un mese restando lucidissimo.',
+      primary: ['nails-8'],
+      optional: ['nails-9', 'nails-12'],
+    },
+    'feet:deep:none': {
+      headline: 'Pedicure Profonda Intensiva',
+      explanation: 'Trattamento specifico e approfondito mirato a callosità, ispessimenti e talloni secchi per un sollievo immediato.',
+      tip: 'Lascia la pelle del piede morbida e leggera fin dalla prima seduta.',
+      primary: ['nails-10'],
+      optional: ['nails-1'],
+    },
+    'feet:deep:polish': {
+      headline: 'Pedicure Profonda + Smalto',
+      explanation: 'Unisce la cura intensiva per callosità e talloni a una finitura curata con smalto classico.',
+      tip: 'Per asciugatura istantanea e durata extra valuta la versione con semipermanente.',
+      primary: ['nails-11'],
+      optional: ['nails-9'],
+    },
+    'feet:deep:semi': {
+      headline: 'Pedicure Profonda + Semipermanente',
+      explanation: 'Il trattamento più completo per i piedi: rimuove in profondità callosità e secchezza e rifinisce le unghie con semipermanente ultra-brillante.',
+      tip: 'Asciugatura immediata in lampada: esci dallo studio pronta con qualsiasi scarpa.',
+      primary: ['nails-9'],
+      optional: ['nails-12'],
+    },
+
+    // LASHES & BROWS
+    'lashes:lashes_only:lami': {
+      headline: 'Laminazione Ciglia alla Cheratina',
+      explanation: 'Curva, tinge e nutre le tue ciglia naturali con effetto mascara ordinato che dura 5–6 settimane senza manutenzione quotidiana.',
+      tip: 'Evita acqua e vapore sulle ciglia solo nelle prime 24 ore dopo la seduta.',
+      primary: ['lashes-1'],
+      optional: ['lashes-6', 'lashes-2'],
+    },
+    'lashes:lashes_only:korean': {
+      headline: 'Laminazione Ciglia Coreana',
+      explanation: 'La tecnica coreana avanzata solleva anche le ciglia più dritte o delicate con un effetto panoramico ultra-naturale e massima delicatezza.',
+      tip: 'Scelta top se desideri il massimo sollevamento con prodotti ultra-delicati.',
+      primary: ['lashes-4'],
+      optional: ['lashes-2', 'lashes-6'],
+    },
+    'lashes:lashes_only:ext': {
+      headline: 'Extension Ciglia Sartoriali',
+      explanation: 'Progettate sulla forma del tuo occhio per uno sguardo intenso, voluminoso e magnetico dal mattino alla sera.',
+      tip: 'Perfette per chi desidera un effetto pieno e scenografico senza mai usare il mascara.',
+      primary: ['lashes-5'],
+      optional: ['lashes-6'],
+    },
+    'lashes:brows_only:lami_b': {
+      headline: 'Laminazione Sopracciglia',
+      explanation: 'Disciplina, pettina e fissa i peli verso l’alto donando subito un effetto più folto, ordinato e contemporaneo.',
+      tip: 'Durata media 4–5 settimane con zero fatica al mattino.',
+      primary: ['lashes-2'],
+      optional: ['lashes-1'],
+    },
+    'lashes:brows_only:henna': {
+      headline: 'Henné Sopracciglia Effetto Riempitivo',
+      explanation: 'Bio-tatuaggio naturale che colora sia il pelo sia leggermente la pelle, riempiendo piccoli vuoti con un risultato morbido e definito.',
+      tip: 'Ideale se vuoi un’arcata più piena senza ricorrere al trucco permanente.',
+      primary: ['lashes-3'],
+      optional: ['lashes-1'],
+    },
+    'lashes:brows_only:mapping': {
+      headline: 'Mappatura, Forma & Definizione + Tinta',
+      explanation: 'Studiamo le proporzioni esatte del tuo viso per disegnare l’arcata ideale, rifinirla con epilazione di precisione e intensificarla con la tinta.',
+      tip: 'Consigliatissima se è la prima volta che ridefinisci la forma delle sopracciglia!',
+      primary: ['lashes-6'],
+      optional: ['lashes-1'],
+    },
+    'lashes:both:natural_duo': {
+      headline: 'Combo Sguardo Naturale & Definito',
+      explanation: 'Laminazione ciglia + Mappatura con tinta sopracciglia incorniciano lo sguardo in modo armonioso e luminoso anche senza trucco.',
+      tip: 'Ottima anche come base prima di una vacanza o di un evento.',
+      primary: ['lashes-1', 'lashes-6'],
+      optional: ['nails-12'],
+    },
+    'lashes:both:korean_duo': {
+      headline: 'Combo Laminazione Coreana + Sopracciglia',
+      explanation: 'Il meglio della cura sguardo: sollevamento panoramico coreano sulle ciglia abbinato a sopracciglia pettinate e folte.',
+      tip: 'Un’unica seduta completa per svegliarti già in ordine per oltre un mese.',
+      primary: ['lashes-4', 'lashes-2'],
+      optional: ['viso-1'],
+    },
+    'lashes:both:glam_duo': {
+      headline: 'Combo Sguardo Magnetico',
+      explanation: 'Extension ciglia sartoriali unite allo studio dell’arcata sopraccigliare + tinta per uno sguardo intenso e fotografico.',
+      tip: 'Abbinale al Semipermanente per un total look impeccabile.',
+      primary: ['lashes-5', 'lashes-6'],
+      optional: ['nails-12'],
+    },
+
+    // EPILATION
+    'epilation:sensitive:bikini_part': {
+      headline: 'Epilazione Brasiliana Inguine Parziale',
+      explanation: 'La resina brasiliana tiepida ingloba solo il pelo senza aderire alla pelle: riduce drasticamente dolore, rossori e follicolite.',
+      tip: 'Perfetta per pelli reattive o prime esperienze.',
+      primary: ['bras-1'],
+      optional: ['bras-3'],
+    },
+    'epilation:sensitive:bikini_full': {
+      headline: 'Rituale Pelle di Seta con Brasiliana',
+      explanation: 'Inguine totale + Ascelle con resina brasiliana elastica: massima delicatezza sulle zone più sensibili e ricrescita più lenta.',
+      tip: 'Puoi aggiungere anche Baffetti + Sopracciglia con resina delicata nella stessa seduta.',
+      primary: ['bras-2', 'bras-3'],
+      optional: ['bras-4'],
+    },
+    'epilation:sensitive:face_bras': {
+      headline: 'Combo Viso Delicata con Brasiliana',
+      explanation: 'Baffetti + Sopracciglia con resina brasiliana specifica per il viso, ideale per evitare irritazioni e rossori.',
+      tip: 'In soli 20 minuti il viso torna liscio, luminoso e ordinato.',
+      primary: ['bras-4'],
+      optional: ['lashes-6'],
+    },
+    'epilation:sensitive:full_body_sens': {
+      headline: 'Epilazione Completa "Zero Stress"',
+      explanation: 'Unisce la velocità della ceretta classica su Gamba Intera alla delicatezza della Resina Brasiliana su Inguine Totale e Ascelle.',
+      tip: 'La combinazione più intelligente per comfort massimo e pelle liscia ovunque.',
+      primary: ['epi-1', 'bras-2', 'bras-3'],
+      optional: ['bras-4'],
+    },
+    'epilation:normal:legs_full': {
+      headline: 'Epilazione Gamba Intera',
+      explanation: 'Epilazione completa delle gambe con emulsione lenitiva finale per una pelle liscia e morbida a lungo.',
+      tip: 'Fai un leggero scrub 2 giorni prima della seduta per un risultato ancora più uniforme.',
+      primary: ['epi-1'],
+      optional: ['epi-5', 'bras-1'],
+    },
+    'epilation:normal:legs_half': {
+      headline: 'Mezza Gamba + Ascelle',
+      explanation: 'Seduta rapida ed essenziale (circa 35 minuti) per sentirti subito in ordine.',
+      tip: 'Se hai ascelle sensibili puoi sostituirle con la versione Brasiliana (+3€).',
+      primary: ['epi-2', 'epi-5'],
+      optional: ['epi-3'],
+    },
+    'epilation:normal:classic_combo': {
+      headline: 'Epilazione Completa Classica',
+      explanation: 'Gamba intera, Inguine totale e Ascelle in un’unica seduta comoda e veloce.',
+      tip: 'Per le zone più delicate puoi passare in qualsiasi momento alla linea Brasiliana.',
+      primary: ['epi-1', 'epi-4', 'epi-5'],
+      optional: ['epi-7'],
+    },
+    'epilation:normal:arms_face': {
+      headline: 'Braccia + Baffetti + Sopracciglia',
+      explanation: 'Epilazione delicata della parte alta e del viso con finitura lenitiva.',
+      tip: 'Ideale prima di un evento o della bella stagione.',
+      primary: ['epi-6', 'epi-7', 'epi-8'],
+      optional: ['viso-2'],
+    },
+
+    // FACE & MAKEUP
+    'face_makeup:skincare:clean': {
+      headline: 'Pulizia Viso Purificante & Illuminante',
+      explanation: 'Detersione profonda, esfoliazione mirata, purificazione e maschera personalizzata per liberare i pori e ridare luce all’incarnato.',
+      tip: 'Consigliata ogni cambio stagione o 4–5 giorni prima di un evento speciale.',
+      primary: ['viso-1'],
+      optional: ['lashes-6', 'nails-12'],
+    },
+    'face_makeup:skincare:relax': {
+      headline: 'Trattamento Viso Relax Olistico',
+      explanation: 'Massaggio distensivo viso-collo-décolleté con attivi idratanti: scioglie le tensioni e restituisce subito una pelle rimpolpata e riposata.',
+      tip: 'Abbinalo a Manicure Spa per un’ora e mezza di puro relax.',
+      primary: ['viso-2'],
+      optional: ['nails-3', 'nails-6'],
+    },
+    'face_makeup:event:ceremony_only': {
+      headline: 'Make Up Cerimonia & Grandi Eventi',
+      explanation: 'Trucco su misura elegante e fotografico studiato per valorizzare i tuoi lineamenti e resistere impecabilmente per tutta la giornata.',
+      tip: 'Portaci una foto del tuo abito così armonizziamo perfettamente i colori!',
+      primary: ['makeup-2'],
+      optional: ['nails-12', 'lashes-1'],
+    },
+    'face_makeup:event:ceremony_glam': {
+      headline: 'Total Look Cerimonia (Make Up + Mani + Ciglia)',
+      explanation: 'La preparazione completa per brillare come ospite d’onore: Make Up Cerimonia, Copertura in Gel e Laminazione Ciglia Coreana.',
+      tip: 'Puoi prenotare Mani e Ciglia 1–2 giorni prima e il Make Up il giorno dell’evento.',
+      primary: ['makeup-2', 'nails-14', 'lashes-4'],
+      optional: ['viso-2'],
+    },
+    'face_makeup:event:day_makeup': {
+      headline: 'Make Up Giorno Luminoso',
+      explanation: 'Un trucco fresco, leggero e raffinato pensato per la luce naturale, lauree, pranzi o shooting fotografici.',
+      tip: 'Abbinato a Mappatura Sopracciglia rende lo sguardo ancora più pulito e luminoso.',
+      primary: ['makeup-3'],
+      optional: ['lashes-6', 'nails-12'],
+    },
+    'face_makeup:bride:bride_makeup': {
+      headline: 'Make Up Sposa Couture',
+      explanation: 'Include studio morfologico del viso, prova dedicata e realizzazione del trucco sposa ad altissima tenuta per il giorno del matrimonio.',
+      tip: 'Ti consigliamo di contattarci con anticipo per bloccare la data delle nozze in agenda!',
+      primary: ['makeup-1'],
+      optional: ['viso-2', 'nails-13'],
+    },
+    'face_makeup:bride:bride_full': {
+      headline: 'Bridal Experience Completa',
+      explanation: 'Il percorso d’eccellenza per la sposa: preparazione pelle con Viso Relax, Manicure + Semipermanente Rinforzato e Make Up Sposa.',
+      tip: 'Se è attiva la Promo Bridal Couture del mese, la Beauty Bag applicherà automaticamente la tariffa dedicata!',
+      primary: ['makeup-1', 'viso-2', 'nails-13'],
+      optional: ['lashes-1'],
+    },
+  };
+
+  return (
+    catalog[key] || {
+      headline: 'Rituale Su Misura Giulia Beauty Studio',
+      explanation: 'Ti proponiamo la combinazione più amata in studio per iniziare con mani curate e sguardo definito.',
+      tip: 'Puoi personalizzare liberamente i servizi spuntando solo quelli che preferisci.',
+      primary: ['nails-12', 'lashes-6'],
+      optional: ['viso-2'],
+    }
+  );
+}
+
+function resolveServiceObjects(ids) {
+  const map = getServiceMap();
+  const out = [];
+  const seen = new Set();
+  (ids || []).forEach((id) => {
+    if (!id || seen.has(id) || !map.has(id)) return;
+    seen.add(id);
+    out.push(map.get(id));
+  });
+  return out;
+}
+
+function updateConsultSelectedSummary() {
+  const listEl = document.getElementById('consultResultList');
+  const metaEl = document.getElementById('consultResultMeta');
+  const addBtn = document.getElementById('consultAddSelectedBtn');
+  if (!listEl || !metaEl || !addBtn) return;
+
+  const map = getServiceMap();
+  const checkedIds = Array.from(listEl.querySelectorAll('input[type="checkbox"]:checked')).map((el) => el.value);
+  const totalPrice = checkedIds.reduce((sum, id) => sum + Number(map.get(id)?.price || 0), 0);
+  const totalMin = checkedIds.reduce((sum, id) => sum + Number(map.get(id)?.duration || 0), 0);
+
+  if (!checkedIds.length) {
+    metaEl.innerHTML = 'Seleziona almeno un trattamento sopra per aggiungerlo alla Beauty Bag.';
+    addBtn.disabled = true;
+    return;
+  }
+
+  addBtn.disabled = false;
+  metaEl.innerHTML = `${checkedIds.length} ${checkedIds.length === 1 ? 'Trattamento' : 'Trattamenti'} • ~${totalMin} min • Totale <strong>${formatEurPublic(totalPrice)}</strong>`;
+}
+
+function renderConsultationResult({ badge, headline, explanation, tip, primaryServices, optionalServices }) {
+  CONSULT_STATE.lastRecommendation = { badge, headline, explanation, tip, primaryServices, optionalServices };
+
+  const guidedPane = document.getElementById('consultGuidedPane');
+  const freePane = document.getElementById('consultFreePane');
+  const panel = document.getElementById('consultResultPanel');
+  const badgeEl = document.getElementById('consultResultBadge');
+  const titleEl = document.getElementById('consultResultTitle');
+  const explEl = document.getElementById('consultResultExplanation');
+  const tipEl = document.getElementById('consultResultTip');
+  const listEl = document.getElementById('consultResultList');
+  if (!panel || !listEl) return;
+
+  if (guidedPane) guidedPane.hidden = true;
+  if (freePane) freePane.hidden = true;
+  panel.hidden = false;
+
+  if (badgeEl) badgeEl.textContent = badge || '✦ Consiglio Su Misura di Giulia';
+  if (titleEl) titleEl.textContent = headline || 'Il Consiglio di Giulia per Te';
+  if (explEl) explEl.textContent = explanation || '';
+  if (tipEl) {
+    if (tip) {
+      tipEl.hidden = false;
+      tipEl.innerHTML = `<strong>♡ Tip di Giulia:</strong> ${escapePublicHtml(tip)}`;
+    } else {
+      tipEl.hidden = true;
+    }
+  }
+
+  const renderRow = (srv, isOptional) => `
+    <label class="consult-srv-row ${isOptional ? 'is-optional' : 'is-primary'}">
+      <input type="checkbox" value="${escapePublicHtml(srv.id)}" ${isOptional ? '' : 'checked'} />
+      <span class="consult-srv-body">
+        <span class="consult-srv-top">
+          <strong>${escapePublicHtml(srv.name)}</strong>
+          <span class="consult-srv-tag">${isOptional ? 'Abbinamento consigliato' : 'Consigliato'}</span>
+        </span>
+        <span class="consult-srv-sub">${escapePublicHtml(srv.desc || '')}</span>
+      </span>
+      <span class="consult-srv-price">
+        <strong>${formatEurPublic(srv.price)}</strong>
+        <small>${Number(srv.duration || 30)} min</small>
+      </span>
+    </label>`;
+
+  const rowsHtml = [
+    ...(primaryServices || []).map((s) => renderRow(s, false)),
+    ...(optionalServices || []).map((s) => renderRow(s, true)),
+  ].join('');
+
+  listEl.innerHTML = rowsHtml;
+  listEl.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
+    cb.addEventListener('change', updateConsultSelectedSummary);
+  });
+  updateConsultSelectedSummary();
+}
+
+function refreshActiveConsultationPricing() {
+  if (!CONSULT_STATE.lastRecommendation) return;
+  const r = CONSULT_STATE.lastRecommendation;
+  const pIds = (r.primaryServices || []).map((s) => s.id);
+  const oIds = (r.optionalServices || []).map((s) => s.id);
+  const nextPrimary = resolveServiceObjects(pIds);
+  const nextOptional = resolveServiceObjects(oIds);
+  if (nextPrimary.length) {
+    renderConsultationResult({
+      ...r,
+      primaryServices: nextPrimary,
+      optionalServices: nextOptional,
+    });
+  }
+}
+
+function renderConsultGuidedStep() {
+  const stepBar = document.getElementById('consultStepBar');
+  const stepLabel = document.getElementById('consultStepLabel');
+  const backBtn = document.getElementById('consultBackBtn');
+  const titleEl = document.getElementById('consultQuestionTitle');
+  const gridEl = document.getElementById('consultOptionsGrid');
+  if (!gridEl || !titleEl) return;
+
+  if (!CONSULT_STATE.area) {
+    if (stepBar) stepBar.style.width = '33%';
+    if (stepLabel) stepLabel.textContent = 'Passo 1 di 3 · Categoria';
+    if (backBtn) backBtn.hidden = true;
+    titleEl.textContent = 'Di cosa desideri prenderti cura oggi?';
+    gridEl.innerHTML = CONSULT_AREAS.map(
+      (a) => `
+      <button type="button" class="quiz-option-btn consult-opt-btn" data-val="${a.id}">
+        <strong>${a.icon} ${escapePublicHtml(a.title)}</strong>
+        <span>${escapePublicHtml(a.desc)}</span>
+      </button>`
+    ).join('');
+    gridEl.querySelectorAll('.consult-opt-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        CONSULT_STATE.area = btn.dataset.val;
+        CONSULT_STATE.step2 = '';
+        renderConsultGuidedStep();
+      });
+    });
+    return;
+  }
+
+  if (!CONSULT_STATE.step2) {
+    const cfg2 = CONSULT_STEP2[CONSULT_STATE.area];
+    if (stepBar) stepBar.style.width = '66%';
+    if (stepLabel) stepLabel.textContent = 'Passo 2 di 3 · Situazione attuale';
+    if (backBtn) backBtn.hidden = false;
+    titleEl.textContent = cfg2.question;
+    gridEl.innerHTML = cfg2.options
+      .map(
+        (o) => `
+      <button type="button" class="quiz-option-btn consult-opt-btn" data-val="${o.id}">
+        <strong>${escapePublicHtml(o.title)}</strong>
+        <span>${escapePublicHtml(o.desc)}</span>
+      </button>`
+      )
+      .join('');
+    gridEl.querySelectorAll('.consult-opt-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        CONSULT_STATE.step2 = btn.dataset.val;
+        renderConsultGuidedStep();
+      });
+    });
+    return;
+  }
+
+  const cfg3 = getConsultStep3Config(CONSULT_STATE.area, CONSULT_STATE.step2);
+  if (stepBar) stepBar.style.width = '100%';
+  if (stepLabel) stepLabel.textContent = 'Passo 3 di 3 · Risultato desiderato';
+  if (backBtn) backBtn.hidden = false;
+  titleEl.textContent = cfg3.question;
+  gridEl.innerHTML = cfg3.options
+    .map(
+      (o) => `
+    <button type="button" class="quiz-option-btn consult-opt-btn" data-val="${o.id}">
+      <strong>${escapePublicHtml(o.title)}</strong>
+      <span>${escapePublicHtml(o.desc)}</span>
+    </button>`
+    )
+    .join('');
+  gridEl.querySelectorAll('.consult-opt-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const rec = buildGuidedRecommendation(CONSULT_STATE.area, CONSULT_STATE.step2, btn.dataset.val);
+      const primaryServices = resolveServiceObjects(rec.primary);
+      const optionalServices = resolveServiceObjects(rec.optional);
+      renderConsultationResult({
+        badge: '✦ Consulenza Guidata — Su Misura per Te',
+        headline: rec.headline,
+        explanation: rec.explanation,
+        tip: rec.tip,
+        primaryServices,
+        optionalServices,
+      });
+    });
+  });
+}
+
+function switchConsultMode(nextMode) {
+  CONSULT_STATE.mode = nextMode === 'free' ? 'free' : 'guided';
+  const guidedBtn = document.getElementById('consultModeGuidedBtn');
+  const freeBtn = document.getElementById('consultModeFreeBtn');
+  const guidedPane = document.getElementById('consultGuidedPane');
+  const freePane = document.getElementById('consultFreePane');
+  const resultPanel = document.getElementById('consultResultPanel');
+
+  if (guidedBtn) {
+    guidedBtn.classList.toggle('active', CONSULT_STATE.mode === 'guided');
+    guidedBtn.setAttribute('aria-selected', String(CONSULT_STATE.mode === 'guided'));
+  }
+  if (freeBtn) {
+    freeBtn.classList.toggle('active', CONSULT_STATE.mode === 'free');
+    freeBtn.setAttribute('aria-selected', String(CONSULT_STATE.mode === 'free'));
+  }
+  if (resultPanel) resultPanel.hidden = true;
+  if (guidedPane) guidedPane.hidden = CONSULT_STATE.mode !== 'guided';
+  if (freePane) freePane.hidden = CONSULT_STATE.mode !== 'free';
+}
+
+function initBeautyConsultationWidget() {
+  const guidedBtn = document.getElementById('consultModeGuidedBtn');
+  const freeBtn = document.getElementById('consultModeFreeBtn');
+  const backBtn = document.getElementById('consultBackBtn');
+  const restartBtn = document.getElementById('consultRestartBtn');
+  const addBtn = document.getElementById('consultAddSelectedBtn');
+  const freeForm = document.getElementById('consultFreeForm');
+  const freeInput = document.getElementById('consultFreeInput');
+  const freeSubmitBtn = document.getElementById('consultFreeSubmitBtn');
+  const freeChips = document.getElementById('consultFreeChips');
+
+  if (!guidedBtn || !freeBtn) return;
+
+  guidedBtn.addEventListener('click', () => {
+    CONSULT_STATE.area = '';
+    CONSULT_STATE.step2 = '';
+    switchConsultMode('guided');
+    renderConsultGuidedStep();
+  });
+
+  freeBtn.addEventListener('click', () => {
+    switchConsultMode('free');
+    freeInput?.focus();
+  });
+
+  backBtn?.addEventListener('click', () => {
+    if (CONSULT_STATE.step2) {
+      CONSULT_STATE.step2 = '';
+    } else {
+      CONSULT_STATE.area = '';
+    }
+    renderConsultGuidedStep();
+  });
+
+  restartBtn?.addEventListener('click', () => {
+    CONSULT_STATE.lastRecommendation = null;
+    if (CONSULT_STATE.mode === 'guided') {
+      CONSULT_STATE.area = '';
+      CONSULT_STATE.step2 = '';
+      switchConsultMode('guided');
+      renderConsultGuidedStep();
+    } else {
+      switchConsultMode('free');
+      freeInput?.focus();
+    }
+  });
+
+  addBtn?.addEventListener('click', () => {
+    const listEl = document.getElementById('consultResultList');
+    const checkedIds = Array.from(listEl?.querySelectorAll('input[type="checkbox"]:checked') || []).map((el) => el.value);
+    if (checkedIds.length) {
+      addMultipleServices(checkedIds, true);
+    }
+  });
+
+  freeChips?.querySelectorAll('.consult-chip').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      if (freeInput) {
+        freeInput.value = chip.dataset.q || chip.textContent || '';
+        freeInput.focus();
+      }
+    });
+  });
+
+  freeForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const query = (freeInput?.value || '').trim();
+    if (query.length < 3) return;
+
+    if (freeSubmitBtn) {
+      freeSubmitBtn.disabled = true;
+      freeSubmitBtn.textContent = '✦ Analisi della tua richiesta...';
+    }
+    try {
+      const res = await fetch(`${API_BASE}/public/consultation`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || 'Impossibile completare la consulenza.');
+      }
+      const map = getServiceMap();
+      const mapSrv = (arr) =>
+        (Array.isArray(arr) ? arr : [])
+          .map((s) => (map.has(s.id) ? map.get(s.id) : s))
+          .filter(Boolean);
+
+      renderConsultationResult({
+        badge: data.mode === 'ai' ? '✦ Consulenza AI — Giul✦IA Beauty' : '✦ Consulenza Su Misura di Giulia',
+        headline: data.headline,
+        explanation: data.explanation,
+        tip: data.tip,
+        primaryServices: mapSrv(data.primary_services),
+        optionalServices: mapSrv(data.optional_services),
+      });
+    } catch (err) {
+      if (typeof showToast === 'function') {
+        showToast(err.message || 'Errore consulenza, riprova tra un attimo.');
+      } else {
+        alert(err.message || 'Errore consulenza, riprova tra un attimo.');
+      }
+    } finally {
+      if (freeSubmitBtn) {
+        freeSubmitBtn.disabled = false;
+        freeSubmitBtn.textContent = '✦ Ricevi Consulenza Su Misura';
+      }
+    }
+  });
+
+  renderConsultGuidedStep();
+}

@@ -14,6 +14,7 @@ const { getStore } = require('./backend/store');
 const { computeStudioInsights, answerStudioQuestion } = require('./backend/analytics');
 const { normalizeStudioCosts, computeForfettarioMonthSummary } = require('./backend/defaults');
 const { runStudioAiAgent } = require('./backend/ai-agent');
+const { runPublicBeautyConsultation } = require('./backend/consultation');
 const {
   computeDateSlotAvailability,
   findNextAvailableDate,
@@ -3653,6 +3654,43 @@ function normalizeGalleryItems(raw) {
     }))
     .slice(0, 30);
 }
+
+/* ============================================================================
+   PUBLIC BEAUTY CONSULTATION (RATE-LIMITED AI + LIVE CATALOG FALLBACK)
+   ============================================================================ */
+const CONSULT_RATE_MAP = new Map();
+const CONSULT_RATE_WINDOW_MS = 15 * 60 * 1000;
+const CONSULT_RATE_MAX = 25;
+
+app.post('/api/public/consultation', async (req, res, next) => {
+  try {
+    const ipKey = hashIp(req) || 'anon';
+    const now = Date.now();
+    const history = (CONSULT_RATE_MAP.get(ipKey) || []).filter((ts) => now - ts < CONSULT_RATE_WINDOW_MS);
+    if (history.length >= CONSULT_RATE_MAX) {
+      return sendError(res, 'Hai inviato molte richieste in pochi minuti. Riprova tra qualche istante o usa il percorso guidato.', 429, 'RATE_LIMITED');
+    }
+    history.push(now);
+    CONSULT_RATE_MAP.set(ipKey, history);
+
+    const query = String((req.body && req.body.query) || '').trim();
+    if (!query || query.length < 3) {
+      return sendError(res, 'Descrivi brevemente cosa desideri (almeno 3 caratteri).', 422);
+    }
+
+    const store = getStore();
+    const [catalogData, activePromotions] = await Promise.all([
+      store.listCatalogData(),
+      store.listPromotions({ onlyActive: true }),
+    ]);
+
+    const result = await runPublicBeautyConsultation({ query, catalogData, activePromotions });
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ ok: true, ...result });
+  } catch (err) {
+    return next(err);
+  }
+});
 
 app.get('/api/public/gallery', async (_req, res, next) => {
   try {
