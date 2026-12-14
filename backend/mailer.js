@@ -5,6 +5,12 @@
  *  2) Boutique booking confirmation email to the client (when clientEmail is provided)
  */
 
+const fs = require('fs');
+const path = require('path');
+
+const MAIL_LOGO_CID = 'gbs-logo@giuliabeautystudio.com';
+const MAIL_LOGO_PATH = path.join(__dirname, '..', 'assets', 'apple-touch-icon.png');
+
 let nodemailer = null;
 try {
   nodemailer = require('nodemailer');
@@ -101,8 +107,11 @@ function wrapBoutiqueHtml({ preheader, title, subtitle, bodyHtml, ctaLabel, ctaU
       <td align="center">
         <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background:#FFFFFF;border:1px solid #F0DDE1;border-radius:16px;overflow:hidden;">
           <tr>
-            <td style="background:#5A222B;padding:22px 24px;text-align:center;">
-              <div style="font-family:Georgia,serif;font-size:22px;letter-spacing:1.2px;color:#FFF8F9;font-weight:600;">GIULIA BEAUTY STUDIO</div>
+            <td style="background:#5A222B;padding:24px 24px 20px;text-align:center;">
+              <div style="margin:0 auto 10px;width:64px;height:64px;border-radius:16px;overflow:hidden;background:#FCF7F8;border:2px solid #F3C6CE;">
+                <img src="cid:${MAIL_LOGO_CID}" alt="Giulia Beauty Studio" width="64" height="64" style="display:block;width:64px;height:64px;border:0;outline:none;" />
+              </div>
+              <div style="font-family:Georgia,serif;font-size:21px;letter-spacing:1.2px;color:#FFF8F9;font-weight:600;">GIULIA BEAUTY STUDIO</div>
               <div style="font-size:11px;letter-spacing:1.6px;color:#F3C6CE;margin-top:4px;text-transform:uppercase;">Nails &amp; Makeup · Verdellino (BG)</div>
             </td>
           </tr>
@@ -116,7 +125,7 @@ function wrapBoutiqueHtml({ preheader, title, subtitle, bodyHtml, ctaLabel, ctaU
           </tr>
           <tr>
             <td style="background:#FDF8F9;border-top:1px solid #F0DDE1;padding:16px 24px;text-align:center;font-size:11px;color:#8D656D;line-height:1.6;">
-              Giulia Beauty Studio · Via Principe Amedeo 17, Verdellino (BG)<br/>
+              Giulia Beauty Studio · Via Principe Amedeo 17, Verdellino (BG) · P.IVA 04957160163<br/>
               WhatsApp: +39 331 504 5135 · <a href="https://giuliabeautystudio.com" style="color:#5A222B;text-decoration:none;">giuliabeautystudio.com</a>
             </td>
           </tr>
@@ -137,12 +146,22 @@ async function sendRawEmail({ to, subject, text, html, replyTo = '' }) {
     return { sent: false, skipped: true, reason: 'SMTP_NOT_CONFIGURED' };
   }
   const transport = getTransport();
+  const attachments = [];
+  if (html && html.includes(`cid:${MAIL_LOGO_CID}`) && fs.existsSync(MAIL_LOGO_PATH)) {
+    attachments.push({
+      filename: 'giulia-beauty-logo.png',
+      path: MAIL_LOGO_PATH,
+      cid: MAIL_LOGO_CID,
+      contentDisposition: 'inline',
+    });
+  }
   const info = await transport.sendMail({
     from: cfg.from,
     to,
     subject,
     text,
     html,
+    ...(attachments.length ? { attachments } : {}),
     ...(replyTo ? { replyTo } : {}),
   });
   return { sent: true, messageId: info && info.messageId ? info.messageId : '' };
