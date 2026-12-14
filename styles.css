@@ -3991,3 +3991,65 @@ a.bcard-line:hover {
     justify-content: center;
   }
 }
+
+/* ==========================================================================
+   STOREFRONT CLUB FEDELTA BANNER
+   ========================================================================== */
+.fidelity-promo-banner {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 24px;
+  align-items: center;
+  padding: 28px 30px;
+  border-radius: 24px;
+  border: 1px solid rgba(181, 97, 114, 0.28);
+  background: linear-gradient(135deg, #fff9fa 0%, #fbeef1 55%, #fff5f7 100%);
+  box-shadow: 0 14px 36px rgba(90, 34, 43, 0.08);
+}
+
+.fidelity-promo-text {
+  margin: 0;
+  font-size: 0.9rem;
+  color: #5a3c42;
+  line-height: 1.62;
+}
+
+.fidelity-lookup-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fidelity-lookup-label {
+  font-size: 0.79rem;
+  font-weight: 600;
+  color: #5a222b;
+}
+
+.fidelity-lookup-row {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.fidelity-lookup-row .form-control {
+  flex: 1 1 180px;
+  margin: 0;
+  background: #ffffff;
+}
+
+.fidelity-lookup-msg {
+  font-size: 0.78rem;
+  color: #8c1d30;
+  background: #fff0f2;
+  border: 1px solid rgba(181, 43, 66, 0.22);
+  padding: 8px 11px;
+  border-radius: 10px;
+}
+
+@media (max-width: 820px) {
+  .fidelity-promo-banner {
+    grid-template-columns: 1fr;
+    padding: 22px 18px;
+  }
+}

@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Tessera Fedeltà — Giulia Beauty Studio</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <link rel="icon" type="image/png" href="assets/favicon.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=1" />
+  <link rel="manifest" href="fidelity-manifest.json?v=1" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Giulia Fidelity" />
+  <meta name="theme-color" content="#5A222B" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,400&family=Montserrat:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --bg: #fcf7f8;
+      --ink: #3b1b21;
+      --ink-soft: #7b555d;
+      --burgundy: #5a222b;
+      --burgundy-dark: #3e141b;
+      --rose: #d98c9c;
+      --rose-light: #f6dce1;
+      --gold: #d4a359;
+      --border: rgba(181, 97, 114, 0.24);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: 'Montserrat', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: radial-gradient(circle at top right, #fff1f4 0%, var(--bg) 55%, #f8eef0 100%);
+      color: var(--ink);
+      padding: 20px 14px 48px;
+    }
+
+    .fid-shell {
+      max-width: 460px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .fid-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .fid-brand-mini {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      text-decoration: none;
+      color: var(--burgundy);
+    }
+
+    .fid-brand-mini img {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 1px solid var(--border);
+      background: #fff;
+    }
+
+    .fid-brand-mini span {
+      font-family: 'Cormorant Garamond', Georgia, serif;
+      font-size: 1.05rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+    }
+
+    .fid-back-link {
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: var(--burgundy);
+      text-decoration: none;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.8);
+    }
+
+    /* Luxury Card */
+    .fid-card {
+      position: relative;
+      border-radius: 24px;
+      padding: 22px 20px 20px;
+      background: linear-gradient(145deg, #642631 0%, #4b1821 55%, #371018 100%);
+      color: #fff8f9;
+      box-shadow: 0 20px 44px rgba(74, 24, 33, 0.28);
+      overflow: hidden;
+    }
+
+    .fid-card::before {
+      content: '';
+      position: absolute;
+      inset: -40% -20% auto auto;
+      width: 240px;
+      height: 240px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(246, 201, 210, 0.22) 0%, transparent 70%);
+      pointer-events: none;
+    }
+
+    .fid-card-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+      position: relative;
+    }
+
+    .fid-card-eyebrow {
+      font-size: 0.64rem;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: #f3c6ce;
+      font-weight: 600;
+    }
+
+    .fid-card-brand {
+      font-family: 'Cormorant Garamond', Georgia, serif;
+      font-size: 1.5rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      margin: 2px 0 0;
+      line-height: 1.1;
+    }
+
+    .fid-card-logo {
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      background: #fcf7f8;
+      padding: 4px;
+      object-fit: contain;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.2);
+      flex-shrink: 0;
+    }
+
+    .fid-member-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.09);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      margin-bottom: 16px;
+    }
+
+    .fid-member-name {
+      font-family: 'Cormorant Garamond', Georgia, serif;
+      font-size: 1.35rem;
+      font-weight: 600;
+    }
+
+    .fid-member-code {
+      font-size: 0.72rem;
+      letter-spacing: 0.1em;
+      font-weight: 600;
+      color: #f8d2da;
+    }
+
+    /* Stamp Grid */
+    .fid-stamps-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .fid-stamp-slot {
+      aspect-ratio: 1 / 1;
+      border-radius: 50%;
+      border: 1.5px dashed rgba(248, 210, 218, 0.45);
+      background: rgba(255, 255, 255, 0.06);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.15rem;
+      color: rgba(248, 210, 218, 0.55);
+      transition: transform 0.25s ease;
+    }
+
+    .fid-stamp-slot.is-filled {
+      border: 1.5px solid #f7c7d2;
+      background: linear-gradient(135deg, #f9dfe4 0%, #e7a1b0 100%);
+      color: #5a222b;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+      font-weight: 700;
+    }
+
+    .fid-stamp-slot.is-reward {
+      border-color: #f4d394;
+      color: #f4d394;
+    }
+
+    .fid-stamp-slot.is-reward.is-filled {
+      background: linear-gradient(135deg, #ffe7b3 0%, #dfa652 100%);
+      color: #3d1810;
+      border-color: #fff0cc;
+    }
+
+    .fid-progress-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.76rem;
+      color: #f8dbe0;
+      margin-bottom: 6px;
+    }
+
+    .fid-progress-bar {
+      height: 7px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.16);
+      overflow: hidden;
+    }
+
+    .fid-progress-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #f5b9c5 0%, #f4d394 100%);
+      transition: width 0.4s ease;
+    }
+
+    .fid-reward-banner {
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.11);
+      border: 1px solid rgba(244, 211, 148, 0.45);
+      font-size: 0.8rem;
+      line-height: 1.48;
+      color: #fff6f7;
+    }
+
+    .fid-reward-banner.is-unlocked {
+      background: linear-gradient(135deg, rgba(255, 231, 179, 0.24) 0%, rgba(223, 166, 82, 0.28) 100%);
+      border-color: #f4d394;
+      color: #fff7e6;
+    }
+
+    /* White Panels */
+    .fid-panel {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 18px;
+      box-shadow: 0 10px 26px rgba(90, 34, 43, 0.06);
+    }
+
+    .fid-panel h2 {
+      margin: 0 0 6px;
+      font-family: 'Cormorant Garamond', Georgia, serif;
+      font-size: 1.38rem;
+      color: var(--burgundy);
+    }
+
+    .fid-panel p {
+      margin: 0 0 12px;
+      font-size: 0.82rem;
+      color: var(--ink-soft);
+      line-height: 1.55;
+    }
+
+    .fid-actions-col {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .fid-btn-primary,
+    .fid-btn-outline {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+      padding: 12px 16px;
+      border-radius: 999px;
+      font-family: inherit;
+      font-size: 0.82rem;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      transition: transform 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .fid-btn-primary {
+      border: none;
+      background: var(--burgundy);
+      color: #ffffff;
+      box-shadow: 0 8px 20px rgba(90, 34, 43, 0.22);
+    }
+
+    .fid-btn-primary:hover {
+      transform: translateY(-1px);
+      background: var(--burgundy-dark);
+    }
+
+    .fid-btn-outline {
+      border: 1px solid var(--border);
+      background: #fff9fa;
+      color: var(--burgundy);
+    }
+
+    .fid-btn-outline:hover {
+      background: #f9ebee;
+    }
+
+    .fid-input {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      font-family: inherit;
+      font-size: 0.9rem;
+      color: var(--ink);
+      margin-bottom: 10px;
+    }
+
+    .fid-alert {
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: #fff1f3;
+      border: 1px solid rgba(181, 43, 66, 0.25);
+      color: #8c1d30;
+      font-size: 0.8rem;
+      margin-bottom: 10px;
+    }
+
+    .fid-home-guide {
+      margin-top: 10px;
+      padding: 11px 13px;
+      border-radius: 12px;
+      background: #fdf6f7;
+      border: 1px solid var(--border);
+      font-size: 0.78rem;
+      line-height: 1.5;
+      color: var(--ink);
+    }
+
+    .fid-history-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .fid-history-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 12px;
+      border-radius: 12px;
+      background: #fdf9fa;
+      border: 1px solid rgba(181, 97, 114, 0.14);
+      font-size: 0.78rem;
+    }
+
+    .fid-history-delta {
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      white-space: nowrap;
+      font-size: 0.74rem;
+    }
+
+    .fid-history-delta.is-plus {
+      background: #e9f7ef;
+      color: #166534;
+    }
+
+    .fid-history-delta.is-redeem {
+      background: #fef3c7;
+      color: #92400e;
+    }
+
+    .fid-history-delta.is-minus {
+      background: #fdecef;
+      color: #9f1239;
+    }
+
+    .fid-studio-foot {
+      text-align: center;
+      font-size: 0.73rem;
+      color: var(--ink-soft);
+      line-height: 1.6;
+    }
+  </style>
+</head>
+<body>
+  <main class="fid-shell">
+    <div class="fid-topbar">
+      <a href="index.html" class="fid-brand-mini">
+        <img src="assets/apple-touch-icon.png?v=1" alt="Giulia Beauty Studio" />
+        <span>GIULIA BEAUTY STUDIO</span>
+      </a>
+      <a href="index.html" class="fid-back-link">← Sito &amp; Listino</a>
+    </div>
+
+    <!-- Loading state -->
+    <div id="fidLoadingPanel" class="fid-panel" style="text-align:center;">
+      <p style="margin:6px 0;">Caricamento della tua Tessera Fedeltà...</p>
+    </div>
+
+    <!-- Phone Lookup Panel (shown when no token in URL or card not found) -->
+    <section id="fidLookupPanel" class="fid-panel" hidden>
+      <h2>💳 Trova la tua Tessera Fedeltà</h2>
+      <p>Inserisci il numero di telefono con cui prenoti da <strong>Giulia Beauty Studio</strong> per aprire subito la tua tessera digitale e vedere i tuoi timbri.</p>
+      <div id="fidLookupAlert" class="fid-alert" hidden></div>
+      <form id="fidLookupForm">
+        <input
+          type="tel"
+          id="fidPhoneInput"
+          class="fid-input"
+          placeholder="Es. 331 504 5135"
+          autocomplete="tel"
+          required
+        />
+        <button type="submit" class="fid-btn-primary" id="fidLookupBtn">Apri la mia Tessera →</button>
+      </form>
+    </section>
+
+    <!-- Active Fidelity Card View -->
+    <section id="fidCardView" hidden>
+      <div class="fid-card">
+        <div class="fid-card-top">
+          <div>
+            <div class="fid-card-eyebrow" id="fidCardSubtitle">Club Esclusivo Clienti</div>
+            <h1 class="fid-card-brand">Tessera Fedeltà</h1>
+          </div>
+          <img src="assets/apple-touch-icon.png?v=1" alt="Logo GSB" class="fid-card-logo" />
+        </div>
+
+        <div class="fid-member-row">
+          <span class="fid-member-name" id="fidMemberName">Cliente</span>
+          <span class="fid-member-code" id="fidMemberCode">GBS-F000</span>
+        </div>
+
+        <div class="fid-stamps-grid" id="fidStampsGrid" aria-label="Timbri accumulati"></div>
+
+        <div class="fid-progress-meta">
+          <span id="fidProgressLabel">0 / 10 timbri</span>
+          <span id="fidRemainingLabel">Mancano 10 timbri</span>
+        </div>
+        <div class="fid-progress-bar">
+          <div class="fid-progress-fill" id="fidProgressFill" style="width:0%;"></div>
+        </div>
+
+        <div class="fid-reward-banner" id="fidRewardBanner"></div>
+      </div>
+
+      <div class="fid-panel" style="margin-top:14px;">
+        <div class="fid-actions-col">
+          <a href="index.html#listino-atelier" class="fid-btn-primary">♡ Prenota il Prossimo Appuntamento</a>
+          <button type="button" class="fid-btn-outline" id="fidSaveHomeBtn">📲 Salva Tessera sulla Schermata Home</button>
+          <button type="button" class="fid-btn-outline" id="fidCopyCodeBtn">📋 Copia Codice Tessera</button>
+        </div>
+        <div id="fidHomeGuide" class="fid-home-guide" hidden>
+          <strong>Come salvarla come un’App (con il logo dello studio):</strong><br />
+          • <strong>Su iPhone (Safari):</strong> tocca il tasto <strong>Condividi (□↑)</strong> in basso → <strong>«Aggiungi alla schermata Home»</strong>.<br />
+          • <strong>Su Android (Chrome):</strong> tocca il menu <strong>⋮</strong> in alto a destra → <strong>«Aggiungi a schermata Home»</strong>.
+        </div>
+      </div>
+
+      <div class="fid-panel" style="margin-top:14px;">
+        <h2>Storico Timbri &amp; Premi</h2>
+        <p id="fidStatsSummary">Mostra questa tessera in studio: ogni trattamento completato aggiunge automaticamente 1 timbro ♡</p>
+        <div id="fidHistoryList" class="fid-history-list"></div>
+      </div>
+    </section>
+
+    <footer class="fid-studio-foot">
+      Giulia Beauty Studio · Via Principe Amedeo 17, Verdellino (BG)<br />
+      WhatsApp: +39 331 504 5135 · P.IVA 04957160163
+    </footer>
+  </main>
+
+  <script src="fidelity.js?v=1"></script>
+</body>
+</html>

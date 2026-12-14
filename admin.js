@@ -614,6 +614,7 @@ async function refreshAllData() {
     loadInsights(),
     loadBackupStatus(),
     loadInboxData({ silentLoader: true }),
+    loadFidelityAdminData({ silentLoader: true }),
   ]);
   updateKpis();
   renderSmartAssistBar();
@@ -627,11 +628,13 @@ async function refreshAllData() {
   renderInsightsView();
   renderSettingsView();
   renderInboxView();
+  renderFidelityView();
   CAL_UI.lastCalendarSyncAt = Date.now();
   CAL_UI.lastCalendarSyncLabel = formatSyncClockLabel(new Date());
   updateAutoRefreshBadgeUi('idle');
   initAdminPushNotifications();
   initAdminInstagramGallery();
+  initFidelityAdminControls();
   if (!window.__GBS_INITIAL_VIEW_APPLIED__) {
     window.__GBS_INITIAL_VIEW_APPLIED__ = true;
     try {
@@ -2526,7 +2529,7 @@ function startAgendaAutoRefresh() {
   }
 }
 
-const ALL_ADMIN_VIEWS = ['agenda', 'inbox', 'clients', 'inventory', 'messages', 'giftcards', 'promotions', 'catalog', 'insights', 'settings'];
+const ALL_ADMIN_VIEWS = ['agenda', 'inbox', 'clients', 'inventory', 'messages', 'giftcards', 'fidelity', 'promotions', 'catalog', 'insights', 'settings'];
 
 let __syncAdminTabsScrollUi = null;
 
@@ -2662,6 +2665,10 @@ function switchAdminView(viewName) {
   if (viewName === 'inventory') renderInventoryView();
   if (viewName === 'messages') renderMessagesView();
   if (viewName === 'giftcards') renderGiftCardsView();
+  if (viewName === 'fidelity') {
+    loadFidelityAdminData({ silentLoader: true }).then(() => renderFidelityView()).catch(() => {});
+    renderFidelityView();
+  }
   if (viewName === 'promotions') renderPromotionsView();
   if (viewName === 'catalog') renderCatalogView();
   if (viewName === 'insights') renderInsightsView();
@@ -10040,4 +10047,274 @@ function initAdminInstagramGallery() {
   }
 
   loadAdminInstagramGallery();
+}
+
+
+/* ==========================================================================
+   DIGITAL FIDELITY CARD MANAGEMENT (ADMIN TAB)
+   ========================================================================== */
+const FIDELITY_UI = {
+  initialized: false,
+  config: null,
+  stats: { active_cards: 0, total_stamps: 0, rewards_ready: 0, total_redeemed: 0 },
+  cards: [],
+};
+
+async function loadFidelityAdminData({ silentLoader = false } = {}) {
+  try {
+    const res = await apiFetch('admin/fidelity', { method: 'GET', silentLoader });
+    if (res && res.ok) {
+      FIDELITY_UI.config = res.config || null;
+      FIDELITY_UI.stats = res.stats || FIDELITY_UI.stats;
+      FIDELITY_UI.cards = Array.isArray(res.cards) ? res.cards : [];
+      updateFidelityNavBadge();
+      populateFidelityConfigForm();
+    }
+  } catch {
+    // non-critical background fetch
+  }
+}
+
+function updateFidelityNavBadge() {
+  const badge = document.getElementById('fidelityNavBadge');
+  if (!badge) return;
+  const ready = Number(FIDELITY_UI.stats?.rewards_ready || 0);
+  badge.textContent = String(ready);
+  badge.hidden = ready <= 0;
+}
+
+function populateFidelityConfigForm() {
+  const cfg = FIDELITY_UI.config;
+  if (!cfg) return;
+  const en = document.getElementById('fidCfgEnabledCheck');
+  const auto = document.getElementById('fidCfgAutoStampCheck');
+  const req = document.getElementById('fidCfgStampsInput');
+  const wel = document.getElementById('fidCfgWelcomeInput');
+  const title = document.getElementById('fidCfgRewardTitleInput');
+  const desc = document.getElementById('fidCfgRewardDescInput');
+  const geo = document.getElementById('fidCfgGeoMsgInput');
+  if (en) en.checked = Boolean(cfg.enabled);
+  if (auto) auto.checked = Boolean(cfg.auto_stamp_on_complete);
+  if (req) req.value = String(cfg.stamps_required || 10);
+  if (wel) wel.value = String(cfg.welcome_stamps || 0);
+  if (title) title.value = cfg.reward_title || '';
+  if (desc) desc.value = cfg.reward_description || '';
+  if (geo) geo.value = cfg.geofence_message || '';
+}
+
+function renderFidelityView() {
+  const s = FIDELITY_UI.stats || {};
+  const setTxt = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = String(val);
+  };
+  setTxt('fidStatCards', s.active_cards || 0);
+  setTxt('fidStatStamps', s.total_stamps || 0);
+  setTxt('fidStatReady', s.rewards_ready || 0);
+  setTxt('fidStatRedeemed', s.total_redeemed || 0);
+  updateFidelityNavBadge();
+
+  const container = document.getElementById('fidClientsContainer');
+  if (!container) return;
+
+  const q = (document.getElementById('fidSearchInput')?.value || '').trim().toLowerCase();
+  const filt = document.getElementById('fidFilterSelect')?.value || 'all';
+
+  const rows = (FIDELITY_UI.cards || []).filter((c) => {
+    if (filt === 'ready' && !c.reward_ready) return false;
+    if (filt === 'active' && Number(c.stamps || 0) <= 0) return false;
+    if (!q) return true;
+    const hay = `${c.client_name || ''} ${c.client_phone || ''} ${c.code || ''}`.toLowerCase();
+    return hay.includes(q);
+  });
+
+  if (!rows.length) {
+    container.innerHTML = '<p class="muted-text" style="margin:8px 0;">Nessuna cliente trovata con i filtri attuali.</p>';
+    return;
+  }
+
+  const reqStamps = Number(FIDELITY_UI.config?.stamps_required || 10);
+  container.innerHTML = rows
+    .map((c) => {
+      const pct = Math.min(100, Math.round((Number(c.stamps || 0) / Math.max(1, reqStamps)) * 100));
+      const readyPill = c.reward_ready
+        ? '<span class="fid-badge-ready">🎁 Premio Pronto!</span>'
+        : `<span class="fid-badge-progress">${c.stamps} / ${reqStamps} ♡</span>`;
+      const waDigits = formatWaNumber(c.client_phone);
+      return `
+        <div class="fid-client-row ${c.reward_ready ? 'is-ready' : ''}">
+          <div class="fid-client-main">
+            <div class="fid-client-top">
+              <strong>${escapeHtml(c.client_name)}</strong>
+              ${readyPill}
+              ${c.code ? `<code style="font-size:0.72rem;opacity:0.75;">${escapeHtml(c.code)}</code>` : ''}
+            </div>
+            <div class="fid-client-sub">
+              ${escapeHtml(c.client_phone || 'Nessun telefono')}${c.client_email ? ` · ${escapeHtml(c.client_email)}` : ''} · Premi riscattati: <strong>${Number(c.rewards_redeemed || 0)}</strong>
+            </div>
+            <div class="fid-admin-bar"><div class="fid-admin-bar-fill" style="width:${pct}%;"></div></div>
+          </div>
+          <div class="fid-client-actions">
+            <button type="button" class="btn-primary-admin fid-act-btn" data-act="add_stamp" data-cid="${c.client_id}">+1 ♡</button>
+            <button type="button" class="btn-outline-sm fid-act-btn" data-act="remove_stamp" data-cid="${c.client_id}" ${c.stamps <= 0 ? 'disabled' : ''}>-1</button>
+            ${c.reward_ready ? `<button type="button" class="btn-primary-admin fid-act-btn" data-act="redeem" data-cid="${c.client_id}" style="background:#b45309;">🎁 Riscatta</button>` : ''}
+            ${waDigits ? `<button type="button" class="btn-outline-sm fid-wa-btn" data-cid="${c.client_id}">📲 WhatsApp</button>` : ''}
+            ${c.client_email ? `<button type="button" class="btn-outline-sm fid-mail-btn" data-cid="${c.client_id}">✉️ Email</button>` : ''}
+            <button type="button" class="btn-outline-sm fid-open-btn" data-cid="${c.client_id}">👁️ Apri</button>
+          </div>
+        </div>`;
+    })
+    .join('');
+
+  container.querySelectorAll('.fid-act-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const act = btn.dataset.act;
+      const cid = Number(btn.dataset.cid || 0);
+      if (!cid || !act) return;
+      if (act === 'redeem') {
+        const ok = window.confirm(`Confermi il riscatto del premio (${FIDELITY_UI.config?.reward_title || 'Premio'})? Verranno scalati ${reqStamps} timbri.`);
+        if (!ok) return;
+      }
+      btn.disabled = true;
+      try {
+        const res = await apiFetch('admin/fidelity/action', {
+          method: 'POST',
+          body: JSON.stringify({ action: act, client_id: cid }),
+        });
+        FIDELITY_UI.config = res.config || FIDELITY_UI.config;
+        FIDELITY_UI.stats = res.stats || FIDELITY_UI.stats;
+        FIDELITY_UI.cards = res.cards || FIDELITY_UI.cards;
+        renderFidelityView();
+        showAgendaToast(
+          act === 'redeem'
+            ? 'Premio riscattato e registrato nello storico 🎁'
+            : act === 'add_stamp'
+            ? 'Timbro +1 aggiunto alla tessera ♡'
+            : 'Timbro rettificato (-1)'
+        );
+      } catch (err) {
+        showAgendaToast(err.message || 'Errore aggiornamento tessera', 'error');
+        btn.disabled = false;
+      }
+    });
+  });
+
+  const ensureAndGetCard = async (cid) => {
+    let found = FIDELITY_UI.cards.find((x) => Number(x.client_id) === Number(cid));
+    if (!found || !found.card_url) {
+      const res = await apiFetch('admin/fidelity/action', {
+        method: 'POST',
+        body: JSON.stringify({ action: 'ensure_card', client_id: cid }),
+      });
+      FIDELITY_UI.cards = res.cards || FIDELITY_UI.cards;
+      FIDELITY_UI.stats = res.stats || FIDELITY_UI.stats;
+      found = FIDELITY_UI.cards.find((x) => Number(x.client_id) === Number(cid));
+      renderFidelityView();
+    }
+    return found;
+  };
+
+  container.querySelectorAll('.fid-open-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const cid = Number(btn.dataset.cid || 0);
+      try {
+        const found = await ensureAndGetCard(cid);
+        if (found?.card_url) window.open(found.card_url, '_blank', 'noopener');
+      } catch (err) {
+        showAgendaToast(err.message || 'Impossibile aprire tessera', 'error');
+      }
+    });
+  });
+
+  container.querySelectorAll('.fid-wa-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const cid = Number(btn.dataset.cid || 0);
+      const preWin = preopenWhatsAppWindow();
+      try {
+        const found = await ensureAndGetCard(cid);
+        const waDigits = formatWaNumber(found?.client_phone);
+        if (!waDigits || !found?.card_url) {
+          closePreopenedWhatsAppWindow(preWin);
+          showAgendaToast('Numero WhatsApp mancante per questa cliente.', 'error');
+          return;
+        }
+        const rewardTitle = FIDELITY_UI.config?.reward_title || 'il tuo premio esclusivo';
+        const msg = found.reward_ready
+          ? `Ciao ${found.client_name} ♡ Hai raggiunto ${found.stamps}/${found.stamps_required} timbri sulla tua Tessera Fedeltà di *Giulia Beauty Studio* e hai sbloccato: *${rewardTitle}*! 🎁\nApri qui la tua tessera: ${found.card_url}`
+          : `Ciao ${found.client_name} ♡ Ecco la tua *Tessera Fedeltà Digitale* di Giulia Beauty Studio (${found.stamps}/${found.stamps_required} timbri — premio: ${rewardTitle})!\nAprila qui e salvala sulla schermata Home: ${found.card_url}`;
+        const url = `https://wa.me/${waDigits}?text=${encodeURIComponent(msg)}`;
+        openWhatsAppTargetUrl(url, {
+          preOpenedWindow: preWin,
+          recipientName: found.client_name,
+          recipientPhone: found.client_phone,
+        });
+      } catch (err) {
+        closePreopenedWhatsAppWindow(preWin);
+        showAgendaToast(err.message || 'Errore apertura WhatsApp', 'error');
+      }
+    });
+  });
+
+  container.querySelectorAll('.fid-mail-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const cid = Number(btn.dataset.cid || 0);
+      btn.disabled = true;
+      try {
+        const res = await apiFetch('admin/fidelity/action', {
+          method: 'POST',
+          body: JSON.stringify({ action: 'send_email', client_id: cid }),
+        });
+        FIDELITY_UI.cards = res.cards || FIDELITY_UI.cards;
+        FIDELITY_UI.stats = res.stats || FIDELITY_UI.stats;
+        renderFidelityView();
+        showAgendaToast('Tessera Fedeltà inviata via email ✓');
+      } catch (err) {
+        showAgendaToast(err.message || 'Errore invio email tessera', 'error');
+        btn.disabled = false;
+      }
+    });
+  });
+}
+
+function initFidelityAdminControls() {
+  if (FIDELITY_UI.initialized) return;
+  FIDELITY_UI.initialized = true;
+
+  document.getElementById('fidSearchInput')?.addEventListener('input', () => renderFidelityView());
+  document.getElementById('fidFilterSelect')?.addEventListener('change', () => renderFidelityView());
+  document.getElementById('fidRefreshBtn')?.addEventListener('click', async () => {
+    await loadFidelityAdminData();
+    renderFidelityView();
+    showAgendaToast('Tessere Fedeltà aggiornate ✓');
+  });
+
+  document.getElementById('fidConfigForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('fidCfgSaveBtn');
+    if (btn) btn.disabled = true;
+    try {
+      const res = await apiFetch('admin/fidelity/config', {
+        method: 'POST',
+        body: JSON.stringify({
+          enabled: Boolean(document.getElementById('fidCfgEnabledCheck')?.checked),
+          auto_stamp_on_complete: Boolean(document.getElementById('fidCfgAutoStampCheck')?.checked),
+          stamps_required: Number(document.getElementById('fidCfgStampsInput')?.value || 10),
+          welcome_stamps: Number(document.getElementById('fidCfgWelcomeInput')?.value || 0),
+          reward_title: (document.getElementById('fidCfgRewardTitleInput')?.value || '').trim(),
+          reward_description: (document.getElementById('fidCfgRewardDescInput')?.value || '').trim(),
+          geofence_message: (document.getElementById('fidCfgGeoMsgInput')?.value || '').trim(),
+        }),
+      });
+      FIDELITY_UI.config = res.config || FIDELITY_UI.config;
+      FIDELITY_UI.stats = res.stats || FIDELITY_UI.stats;
+      FIDELITY_UI.cards = res.cards || FIDELITY_UI.cards;
+      populateFidelityConfigForm();
+      renderFidelityView();
+      showAgendaToast('Regole Programma Fedeltà salvate ✓');
+    } catch (err) {
+      showAgendaToast(err.message || 'Errore salvataggio regole Fidelity', 'error');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  });
 }

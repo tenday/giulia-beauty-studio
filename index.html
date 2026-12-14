@@ -94,7 +94,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=1" />
   <meta name="theme-color" content="#5A222B" />
 
-  <link rel="stylesheet" href="styles.css?v=9" />
+  <link rel="stylesheet" href="styles.css?v=10" />
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -544,6 +544,38 @@
     </section>
 
     <!-- ====================================================================
+         CLUB FEDELTÀ DIGITALE (TESSERA TIMBRI)
+         ==================================================================== -->
+    <section class="section-container" id="club-fedelta">
+      <div class="fidelity-promo-banner">
+        <div class="fidelity-promo-copy">
+          <span class="section-eyebrow" style="margin-bottom:6px;">💳 Club Esclusivo Clienti</span>
+          <h2 class="section-title" style="margin:0 0 8px;text-align:left;">Tessera Fedeltà Digitale</h2>
+          <p class="fidelity-promo-text">
+            Ogni appuntamento completato da <strong>Giulia Beauty Studio</strong> aggiunge automaticamente <strong>1 timbro ♡</strong> sulla tua tessera personale. Al <strong>10° timbro</strong> sblocchi il <strong>20% di sconto o una Nail Art omaggio</strong>!
+          </p>
+        </div>
+        <div class="fidelity-promo-lookup">
+          <form id="siteFidelityLookupForm" class="fidelity-lookup-form">
+            <label for="siteFidelityPhoneInput" class="fidelity-lookup-label">Controlla i tuoi timbri o apri la tua tessera:</label>
+            <div class="fidelity-lookup-row">
+              <input
+                type="tel"
+                id="siteFidelityPhoneInput"
+                class="form-control"
+                placeholder="Il tuo numero (es. 331...)"
+                autocomplete="tel"
+                required
+              />
+              <button type="submit" class="btn-primary-luxury" id="siteFidelityLookupBtn">Apri Tessera →</button>
+            </div>
+            <div id="siteFidelityLookupMsg" class="fidelity-lookup-msg" hidden></div>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
          GALLERIA LAVORI ATELIER — SCORRIMENTO ORIZZONTALE CONTINUO
          ==================================================================== -->
     <section class="section-container ig-gallery-section" id="galleria-lavori">
@@ -975,6 +1007,7 @@
         <ul>
           <li><a href="https://wa.me/393315045135" target="_blank" rel="noopener">💬 WhatsApp: +39 331 504 5135</a></li>
           <li><a href="mailto:prenotazioni@giuliabeautystudio.com">✉️ prenotazioni@giuliabeautystudio.com</a></li>
+          <li><a href="fidelity.html">💳 Club &amp; Tessera Fedeltà</a></li>
           <li><a href="https://share.google/Qiq9lctmmpxYgzFgI" target="_blank" rel="noopener">⭐ Recensioni su Google</a></li>
           <li><a href="https://www.instagram.com/giuliabeautystudio_bergamo/" target="_blank" rel="noopener">📸 IG: @giuliabeautystudio_bergamo</a></li>
           <li><button type="button" class="footer-legal-btn" data-open-legal="privacy">🔒 Informativa Privacy (GDPR)</button></li>
@@ -1002,6 +1035,6 @@
   <script src="gbs-loader.js?v=1"></script>
   <script src="catalog.js?v=2"></script>
   <script src="legal-content.js?v=2"></script>
-  <script src="app.js?v=16"></script>
+  <script src="app.js?v=17"></script>
 </body>
 </html>

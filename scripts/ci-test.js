@@ -1643,6 +1643,56 @@ async function runApiSuite() {
       'Per unghie fragili deve consigliare semipermanente rinforzato o copertura gel'
     );
 
+    // 26. Digital Fidelity Card (admin config, stamps, redeem, public card & phone lookup)
+    const fidInitRes = await req('GET', '/api/admin/fidelity');
+    assert.strictEqual(fidInitRes.status, 200);
+    assert.strictEqual(fidInitRes.json.ok, true);
+    assert(Array.isArray(fidInitRes.json.cards) && fidInitRes.json.cards.length > 0);
+    const fidClient = fidInitRes.json.cards[0];
+
+    const fidCfgRes = await req('POST', '/api/admin/fidelity/config', {
+      stamps_required: 3,
+      reward_title: 'Nail Art Omaggio CI',
+    });
+    assert.strictEqual(fidCfgRes.status, 200);
+    assert.strictEqual(fidCfgRes.json.config.stamps_required, 3);
+
+    const fidAddRes = await req('POST', '/api/admin/fidelity/action', {
+      action: 'add_stamp',
+      client_id: fidClient.client_id,
+      delta: 3,
+      note: 'Test CI timbri',
+    });
+    assert.strictEqual(fidAddRes.status, 200);
+    assert.strictEqual(fidAddRes.json.card.stamps, 3);
+    const fidToken = fidAddRes.json.card.token;
+
+    const pubCardRes = await fetch(`${baseUrl}/api/public/fidelity/card?c=${encodeURIComponent(fidToken)}`);
+    assert.strictEqual(pubCardRes.status, 200);
+    const pubCardJson = await pubCardRes.json();
+    assert.strictEqual(pubCardJson.ok, true);
+    assert.strictEqual(pubCardJson.card.stamps, 3);
+    assert.strictEqual(pubCardJson.card.reward_ready, true);
+
+    const pubLookupRes = await fetch(`${baseUrl}/api/public/fidelity/lookup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phone: fidClient.client_phone }),
+    });
+    assert.strictEqual(pubLookupRes.status, 200);
+    const pubLookupJson = await pubLookupRes.json();
+    assert.strictEqual(pubLookupJson.found, true);
+    assert.strictEqual(pubLookupJson.token, fidToken);
+
+    const fidRedeemRes = await req('POST', '/api/admin/fidelity/action', {
+      action: 'redeem',
+      client_id: fidClient.client_id,
+      note: 'Premio riscattato CI',
+    });
+    assert.strictEqual(fidRedeemRes.status, 200);
+    assert.strictEqual(fidRedeemRes.json.card.stamps, 0);
+    assert.strictEqual(fidRedeemRes.json.card.rewards_redeemed, 1);
+
     console.log('[CI] API Regression Suite OK');
   } finally {
     delete globalThis.__GBS_STRIPE_FETCH__;

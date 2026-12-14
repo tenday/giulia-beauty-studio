@@ -4528,3 +4528,94 @@ body {
   font-size: 0.76rem;
   color: var(--ink-soft);
 }
+
+/* ==========================================================================
+   DIGITAL FIDELITY CARD MANAGEMENT (ADMIN VIEW)
+   ========================================================================== */
+.fid-admin-kpi-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.fid-admin-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.fid-client-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 13px 15px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: #ffffff;
+}
+
+.fid-client-row.is-ready {
+  border-color: rgba(180, 83, 9, 0.42);
+  background: linear-gradient(135deg, #fffdf6 0%, #fef7e6 100%);
+}
+
+.fid-client-main {
+  flex: 1 1 260px;
+  min-width: 220px;
+}
+
+.fid-client-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+
+.fid-client-sub {
+  font-size: 0.77rem;
+  color: var(--ink-soft);
+  margin-bottom: 8px;
+}
+
+.fid-badge-progress {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #f9ebee;
+  color: #5a222b;
+}
+
+.fid-badge-ready {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.fid-admin-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(90, 34, 43, 0.1);
+  overflow: hidden;
+  max-width: 280px;
+}
+
+.fid-admin-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #b56172 0%, #5a222b 100%);
+}
+
+.fid-client-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}

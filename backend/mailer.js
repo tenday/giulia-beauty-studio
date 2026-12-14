@@ -403,9 +403,66 @@ async function sendTestEmail(toOverride = '', type = 'test') {
   });
 }
 
+async function sendFidelityCardEmail({ clientName, clientEmail, cardUrl, code, stamps, stampsRequired, rewardTitle }) {
+  const cfg = getSmtpConfig();
+  const target = String(clientEmail || '').trim();
+  if (!isValidEmail(target)) {
+    const err = new Error('La cliente non ha un indirizzo email valido in scheda.');
+    err.status = 422;
+    throw err;
+  }
+  const safeName = String(clientName || 'Cliente').trim();
+  const reqNum = Math.max(1, Number(stampsRequired || 10));
+  const curNum = Math.max(0, Number(stamps || 0));
+  const rem = Math.max(0, reqNum - curNum);
+  const ready = curNum >= reqNum;
+
+  const progressMsg = ready
+    ? `🎉 <strong>Hai già sbloccato il tuo premio!</strong> Mostra la tua tessera in studio per riscattare: <strong>${escapeHtml(rewardTitle)}</strong>.`
+    : `Hai attualmente <strong>${curNum} di ${reqNum} timbri</strong>: ti ${rem === 1 ? 'manca solo 1 trattamento' : `mancano ${rem} trattamenti`} per sbloccare <strong>${escapeHtml(rewardTitle)}</strong>!`;
+
+  const bodyHtml = `
+    <p style="margin:0 0 14px;font-size:13.5px;color:#3B1B21;line-height:1.65;">
+      Ecco la tua <strong>Tessera Fedeltà Digitale</strong> di Giulia Beauty Studio: puoi salvarla sulla schermata Home del telefono e controllare i tuoi timbri in qualsiasi momento.
+    </p>
+    <div style="background:#FDF7F8;border:1px solid #F0DDE1;border-radius:14px;padding:16px 18px;margin:14px 0;text-align:center;">
+      <div style="font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:#8D5A64;margin-bottom:6px;">Codice Tessera · ${escapeHtml(code || '')}</div>
+      <div style="font-family:Georgia,serif;font-size:28px;font-weight:700;color:#5A222B;margin-bottom:6px;">${curNum} / ${reqNum} ♡</div>
+      <div style="font-size:12.5px;color:#5A222B;line-height:1.5;">${progressMsg}</div>
+    </div>`;
+
+  const html = wrapBoutiqueHtml({
+    preheader: `La tua Tessera Fedeltà Giulia Beauty Studio (${curNum}/${reqNum} timbri)`,
+    title: `La tua Tessera Fedeltà, ${safeName} ♡`,
+    subtitle: 'Club Esclusivo Giulia Beauty Studio — Verdellino (BG)',
+    bodyHtml,
+    ctaLabel: '💳 Apri la Tua Tessera Fedeltà',
+    ctaUrl: cardUrl,
+  });
+
+  const text = [
+    `Ciao ${safeName} ♡`,
+    `Ecco la tua Tessera Fedeltà Giulia Beauty Studio (${code || ''}).`,
+    `Timbri attuali: ${curNum} su ${reqNum}.`,
+    ready ? `PREMIO SBLOCCATO: ${rewardTitle}!` : `Ti mancano ${rem} timbri per: ${rewardTitle}.`,
+    `Apri la tua tessera qui: ${cardUrl}`,
+  ].join('\n');
+
+  return sendRawEmail({
+    to: target,
+    subject: ready
+      ? '🎁 Hai sbloccato il tuo Premio Fedeltà! — Giulia Beauty Studio'
+      : `💳 La tua Tessera Fedeltà (${curNum}/${reqNum} ♡) — Giulia Beauty Studio`,
+    text,
+    html,
+    replyTo: cfg.user || 'prenotazioni@giuliabeautystudio.com',
+  });
+}
+
 module.exports = {
   getSmtpConfig,
   sendBookingEmails,
   sendPostAppointmentFeedbackEmail,
+  sendFidelityCardEmail,
   sendTestEmail,
 };

@@ -2858,3 +2858,57 @@ function initBeautyConsultationWidget() {
 
   renderConsultGuidedStep();
 }
+
+
+/* ==========================================================================
+   STOREFRONT FIDELITY CARD QUICK LOOKUP
+   ========================================================================== */
+function initSiteFidelityLookup() {
+  const form = document.getElementById('siteFidelityLookupForm');
+  const input = document.getElementById('siteFidelityPhoneInput');
+  const btn = document.getElementById('siteFidelityLookupBtn');
+  const msgEl = document.getElementById('siteFidelityLookupMsg');
+  if (!form || !input) return;
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const phone = input.value.trim();
+    if (!phone) return;
+    if (msgEl) msgEl.hidden = true;
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Verifica...';
+    }
+    try {
+      const res = await fetch(`${API_BASE}/public/fidelity/lookup`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || 'Impossibile controllare la tessera.');
+      }
+      if (!data.found) {
+        if (msgEl) {
+          msgEl.hidden = false;
+          msgEl.textContent = data.message || 'Numero non ancora registrato nel Club Fedeltà.';
+        }
+        return;
+      }
+      window.location.href = data.card_url || `fidelity.html?c=${encodeURIComponent(data.token)}`;
+    } catch (err) {
+      if (msgEl) {
+        msgEl.hidden = false;
+        msgEl.textContent = err.message || 'Errore di connessione.';
+      }
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'Apri Tessera →';
+      }
+    }
+  });
+}
+
+document.addEventListener('DOMContentLoaded', initSiteFidelityLookup);

@@ -66,8 +66,18 @@ const {
   getSmtpConfig,
   sendBookingEmails,
   sendPostAppointmentFeedbackEmail,
+  sendFidelityCardEmail,
   sendTestEmail,
 } = require('./backend/mailer');
+const {
+  getFidelityConfig,
+  saveFidelityConfig,
+  ensureClientFidelityCard,
+  mutateClientFidelity,
+  buildAdminFidelityPayload,
+  getPublicFidelityCard,
+  lookupPublicFidelityByPhone,
+} = require('./backend/fidelity');
 const {
   SESSION_COOKIE_NAME,
   SESSION_TTL_HOURS,
@@ -1451,6 +1461,17 @@ app.post('/api/admin/appointments', requireAdmin, async (req, res, next) => {
       if (!updated) return sendError(res, 'Appuntamento non trovato.', 404);
       if (status === 'completed') {
         sendFeedbackEmailForAppointmentIfEligible(store, id).catch(() => {});
+        store.getAppointmentById(id).then((fullAppt) => {
+          if (fullAppt && fullAppt.client_id && fullAppt.mode !== 'voucher') {
+            mutateClientFidelity(store, {
+              clientId: fullAppt.client_id,
+              action: 'auto_stamp',
+              appointmentId: id,
+              note: `Appuntamento completato: ${fullAppt.services_summary || 'Trattamento'}`,
+              nowStr: formatRomeNow(),
+            }).catch(() => {});
+          }
+        }).catch(() => {});
       }
       return res.json({
         ok: true,
@@ -1618,6 +1639,15 @@ app.post('/api/admin/appointments', requireAdmin, async (req, res, next) => {
       }
       if (status === 'completed' && existingAppt.status !== 'completed') {
         sendFeedbackEmailForAppointmentIfEligible(store, id).catch(() => {});
+        if (existingAppt.client_id && existingAppt.mode !== 'voucher') {
+          mutateClientFidelity(store, {
+            clientId: existingAppt.client_id,
+            action: 'auto_stamp',
+            appointmentId: id,
+            note: `Appuntamento completato: ${existingAppt.services_summary || 'Trattamento'}`,
+            nowStr: formatRomeNow(),
+          }).catch(() => {});
+        }
       }
       return res.json({ ok: true, updated_id: id });
     }
@@ -3687,6 +3717,119 @@ app.post('/api/public/consultation', async (req, res, next) => {
     const result = await runPublicBeautyConsultation({ query, catalogData, activePromotions });
     res.setHeader('Cache-Control', 'no-store');
     return res.json({ ok: true, ...result });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/* ============================================================================
+   DIGITAL FIDELITY CARD API (PUBLIC CARD/LOOKUP + ADMIN MANAGEMENT)
+   ============================================================================ */
+const FIDELITY_LOOKUP_RATE = new Map();
+
+app.get('/api/public/fidelity/card', async (req, res, next) => {
+  try {
+    const token = String(req.query.c || req.query.token || '').trim();
+    const code = String(req.query.code || '').trim();
+    const data = await getPublicFidelityCard(getStore(), { token, code });
+    if (!data) {
+      return sendError(res, 'Tessera Fedeltà non trovata. Verifica il link o cercala con il tuo numero di telefono.', 404, 'CARD_NOT_FOUND');
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ ok: true, ...data });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+app.post('/api/public/fidelity/lookup', async (req, res, next) => {
+  try {
+    const ipKey = hashIp(req) || 'anon';
+    const now = Date.now();
+    const hist = (FIDELITY_LOOKUP_RATE.get(ipKey) || []).filter((ts) => now - ts < 15 * 60 * 1000);
+    if (hist.length >= 25) {
+      return sendError(res, 'Troppi tentativi ravvicinati. Riprova tra qualche minuto.', 429, 'RATE_LIMITED');
+    }
+    hist.push(now);
+    FIDELITY_LOOKUP_RATE.set(ipKey, hist);
+
+    const phone = String((req.body && req.body.phone) || '').trim();
+    const result = await lookupPublicFidelityByPhone(getStore(), { phone, nowStr: formatRomeNow() });
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ ok: true, ...result });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+app.get('/api/admin/fidelity', requireAdmin, async (req, res, next) => {
+  try {
+    const payload = await buildAdminFidelityPayload(getStore(), getRequestOrigin(req));
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ ok: true, ...payload });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+app.post('/api/admin/fidelity/config', requireAdmin, async (req, res, next) => {
+  try {
+    const store = getStore();
+    await saveFidelityConfig(store, req.body || {});
+    const payload = await buildAdminFidelityPayload(store, getRequestOrigin(req));
+    return res.json({ ok: true, ...payload });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+app.post('/api/admin/fidelity/action', requireAdmin, async (req, res, next) => {
+  try {
+    const store = getStore();
+    const body = req.body || {};
+    const action = String(body.action || 'add_stamp').trim().toLowerCase();
+    const clientId = Number.parseInt(String(body.client_id || '0'), 10) || 0;
+    const nowStr = formatRomeNow();
+
+    if (action === 'ensure_card') {
+      const { card } = await ensureClientFidelityCard(store, clientId, nowStr);
+      const payload = await buildAdminFidelityPayload(store, getRequestOrigin(req));
+      return res.json({ ok: true, card, ...payload });
+    }
+
+    if (action === 'send_email') {
+      const clients = await store.listClients('');
+      const client = (clients || []).find((c) => Number(c.id) === clientId);
+      if (!client) return sendError(res, 'Cliente non trovata.', 404);
+      const { config, card } = await ensureClientFidelityCard(store, clientId, nowStr);
+      const origin = getRequestOrigin(req);
+      const cardUrl = `${origin}/fidelity.html?c=${encodeURIComponent(card.token)}`;
+      const mailRes = await sendFidelityCardEmail({
+        clientName: client.name,
+        clientEmail: client.email,
+        cardUrl,
+        code: card.code,
+        stamps: card.stamps,
+        stampsRequired: config.stamps_required,
+        rewardTitle: config.reward_title,
+      });
+      const payload = await buildAdminFidelityPayload(store, origin);
+      return res.json({ ok: true, mail: mailRes, ...payload });
+    }
+
+    if (!['add_stamp', 'remove_stamp', 'redeem'].includes(action)) {
+      return sendError(res, 'Azione fidelity non supportata.', 400);
+    }
+
+    const mutated = await mutateClientFidelity(store, {
+      clientId,
+      action,
+      delta: body.delta,
+      note: body.note,
+      nowStr,
+    });
+    const payload = await buildAdminFidelityPayload(store, getRequestOrigin(req));
+    return res.json({ ok: true, card: mutated.card, ...payload });
   } catch (err) {
     return next(err);
   }

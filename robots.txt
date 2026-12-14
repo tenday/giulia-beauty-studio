@@ -3,6 +3,7 @@ Allow: /
 Disallow: /admin.html
 Disallow: /agenda.html
 Disallow: /privacy-sign.html
+Disallow: /fidelity.html
 Disallow: /api/
 
 Sitemap: https://giuliabeautystudio.com/sitemap.xml
