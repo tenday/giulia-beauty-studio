@@ -2861,54 +2861,46 @@ function initBeautyConsultationWidget() {
 
 
 /* ==========================================================================
-   STOREFRONT FIDELITY CARD QUICK LOOKUP
+   CLIENT PERSONAL ACCOUNT SESSION SYNC (NAVBAR + CLUB FEDELTÀ + BOOKING AUTOFILL)
    ========================================================================== */
-function initSiteFidelityLookup() {
-  const form = document.getElementById('siteFidelityLookupForm');
-  const input = document.getElementById('siteFidelityPhoneInput');
-  const btn = document.getElementById('siteFidelityLookupBtn');
-  const msgEl = document.getElementById('siteFidelityLookupMsg');
-  if (!form || !input) return;
+function initClientAccountSession() {
+  fetch(`${API_BASE}/client/me`, { credentials: 'same-origin' })
+    .then((r) => r.json())
+    .then((data) => {
+      if (!data || !data.ok || !data.authenticated || !data.client) return;
 
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const phone = input.value.trim();
-    if (!phone) return;
-    if (msgEl) msgEl.hidden = true;
-    if (btn) {
-      btn.disabled = true;
-      btn.textContent = 'Verifica...';
-    }
-    try {
-      const res = await fetch(`${API_BASE}/public/fidelity/lookup`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        throw new Error(data.error || 'Impossibile controllare la tessera.');
+      const firstName = data.client.first_name || 'Cliente';
+      const stamps = Number(data.card?.stamps || 0);
+      const req = Number(data.card?.stamps_required || 10);
+      const navText = `👤 ${firstName} (${stamps}/${req} ♡)`;
+
+      const navDesk = document.getElementById('navClientAreaLink');
+      const navMob = document.getElementById('mobileNavClientAreaLink');
+      if (navDesk) navDesk.textContent = navText;
+      if (navMob) navMob.textContent = navText;
+
+      const guestBox = document.getElementById('clubGuestState');
+      const loggedBox = document.getElementById('clubLoggedState');
+      const greetEl = document.getElementById('clubLoggedGreeting');
+      const progEl = document.getElementById('clubLoggedProgress');
+      if (guestBox) guestBox.hidden = true;
+      if (loggedBox) loggedBox.hidden = false;
+      if (greetEl) greetEl.textContent = `Bentornata ${firstName} ♡`;
+      if (progEl) {
+        progEl.textContent = data.card?.reward_ready
+          ? `🎉 Hai ${stamps}/${req} timbri: il tuo premio è pronto da riscattare!`
+          : `Hai ${stamps} di ${req} timbri sulla tua Tessera Fedeltà personale.`;
       }
-      if (!data.found) {
-        if (msgEl) {
-          msgEl.hidden = false;
-          msgEl.textContent = data.message || 'Numero non ancora registrato nel Club Fedeltà.';
-        }
-        return;
-      }
-      window.location.href = data.card_url || `fidelity.html?c=${encodeURIComponent(data.token)}`;
-    } catch (err) {
-      if (msgEl) {
-        msgEl.hidden = false;
-        msgEl.textContent = err.message || 'Errore di connessione.';
-      }
-    } finally {
-      if (btn) {
-        btn.disabled = false;
-        btn.textContent = 'Apri Tessera →';
-      }
-    }
-  });
+
+      // Pre-fill booking form fields for logged-in client
+      const nameEl = document.getElementById('clientNameInput');
+      const phoneEl = document.getElementById('clientPhoneInput');
+      const emailEl = document.getElementById('clientEmailInput');
+      if (nameEl && !nameEl.value && data.client.full_name) nameEl.value = data.client.full_name;
+      if (phoneEl && !phoneEl.value && data.client.phone) phoneEl.value = data.client.phone;
+      if (emailEl && !emailEl.value && data.client.email) emailEl.value = data.client.email;
+    })
+    .catch(() => {});
 }
 
-document.addEventListener('DOMContentLoaded', initSiteFidelityLookup);
+document.addEventListener('DOMContentLoaded', initClientAccountSession);

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Tessera Fedeltà — Giulia Beauty Studio</title>
+  <title>Area Cliente &amp; Tessera Fedeltà — Giulia Beauty Studio</title>
   <meta name="robots" content="noindex, nofollow" />
   <link rel="icon" type="image/png" href="assets/favicon.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=1" />
@@ -24,9 +24,6 @@
       --ink-soft: #7b555d;
       --burgundy: #5a222b;
       --burgundy-dark: #3e141b;
-      --rose: #d98c9c;
-      --rose-light: #f6dce1;
-      --gold: #d4a359;
       --border: rgba(181, 97, 114, 0.24);
     }
 
@@ -41,7 +38,7 @@
     }
 
     .fid-shell {
-      max-width: 460px;
+      max-width: 480px;
       margin: 0 auto;
       display: flex;
       flex-direction: column;
@@ -79,15 +76,115 @@
       letter-spacing: 0.06em;
     }
 
-    .fid-back-link {
-      font-size: 0.76rem;
+    .fid-top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .fid-back-link,
+    .fid-logout-btn {
+      font-family: inherit;
+      font-size: 0.75rem;
       font-weight: 600;
       color: var(--burgundy);
       text-decoration: none;
       padding: 6px 12px;
       border-radius: 999px;
       border: 1px solid var(--border);
-      background: rgba(255, 255, 255, 0.8);
+      background: rgba(255, 255, 255, 0.85);
+      cursor: pointer;
+    }
+
+    /* Auth Tabs & Forms */
+    .fid-auth-tabs {
+      display: flex;
+      gap: 6px;
+      padding: 4px;
+      border-radius: 999px;
+      background: rgba(90, 34, 43, 0.07);
+      margin-bottom: 16px;
+    }
+
+    .fid-auth-tab {
+      flex: 1 1 0;
+      border: none;
+      background: transparent;
+      color: var(--ink-soft);
+      font-family: inherit;
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 9px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background 0.2s ease, color 0.2s ease;
+    }
+
+    .fid-auth-tab.active {
+      background: var(--burgundy);
+      color: #ffffff;
+      box-shadow: 0 4px 12px rgba(90, 34, 43, 0.22);
+    }
+
+    .fid-field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      margin-bottom: 11px;
+    }
+
+    .fid-field label {
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: var(--burgundy);
+    }
+
+    .fid-input {
+      width: 100%;
+      padding: 11px 13px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      font-family: inherit;
+      font-size: 0.88rem;
+      color: var(--ink);
+      background: #fffdfd;
+    }
+
+    .fid-input:focus {
+      outline: none;
+      border-color: var(--burgundy);
+      box-shadow: 0 0 0 3px rgba(90, 34, 43, 0.1);
+    }
+
+    .fid-check-label {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      font-size: 0.76rem;
+      color: var(--ink-soft);
+      line-height: 1.45;
+      margin: 8px 0 12px;
+      cursor: pointer;
+    }
+
+    .fid-check-label input {
+      margin-top: 2px;
+      accent-color: var(--burgundy);
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+    }
+
+    .fid-text-link {
+      border: none;
+      background: none;
+      color: var(--burgundy);
+      font-family: inherit;
+      font-size: 0.76rem;
+      font-weight: 600;
+      text-decoration: underline;
+      cursor: pointer;
+      padding: 0;
     }
 
     /* Luxury Card */
@@ -174,7 +271,6 @@
       color: #f8d2da;
     }
 
-    /* Stamp Grid */
     .fid-stamps-grid {
       display: grid;
       grid-template-columns: repeat(5, 1fr);
@@ -192,7 +288,6 @@
       justify-content: center;
       font-size: 1.15rem;
       color: rgba(248, 210, 218, 0.55);
-      transition: transform 0.25s ease;
     }
 
     .fid-stamp-slot.is-filled {
@@ -254,24 +349,26 @@
       color: #fff7e6;
     }
 
-    /* White Panels */
     .fid-panel {
       background: #ffffff;
       border: 1px solid var(--border);
       border-radius: 20px;
-      padding: 18px;
+      padding: 20px 18px;
       box-shadow: 0 10px 26px rgba(90, 34, 43, 0.06);
     }
 
+    .fid-panel h1,
     .fid-panel h2 {
       margin: 0 0 6px;
       font-family: 'Cormorant Garamond', Georgia, serif;
-      font-size: 1.38rem;
       color: var(--burgundy);
     }
 
+    .fid-panel h1 { font-size: 1.65rem; }
+    .fid-panel h2 { font-size: 1.35rem; }
+
     .fid-panel p {
-      margin: 0 0 12px;
+      margin: 0 0 14px;
       font-size: 0.82rem;
       color: var(--ink-soft);
       line-height: 1.55;
@@ -297,7 +394,7 @@
       font-weight: 600;
       text-decoration: none;
       cursor: pointer;
-      transition: transform 0.18s ease, box-shadow 0.18s ease;
+      transition: transform 0.18s ease, background 0.18s ease;
     }
 
     .fid-btn-primary {
@@ -312,26 +409,19 @@
       background: var(--burgundy-dark);
     }
 
+    .fid-btn-primary:disabled {
+      opacity: 0.65;
+      cursor: not-allowed;
+      transform: none;
+    }
+
     .fid-btn-outline {
       border: 1px solid var(--border);
       background: #fff9fa;
       color: var(--burgundy);
     }
 
-    .fid-btn-outline:hover {
-      background: #f9ebee;
-    }
-
-    .fid-input {
-      width: 100%;
-      padding: 12px 14px;
-      border-radius: 12px;
-      border: 1px solid var(--border);
-      font-family: inherit;
-      font-size: 0.9rem;
-      color: var(--ink);
-      margin-bottom: 10px;
-    }
+    .fid-btn-outline:hover { background: #f9ebee; }
 
     .fid-alert {
       padding: 10px 12px;
@@ -339,8 +429,15 @@
       background: #fff1f3;
       border: 1px solid rgba(181, 43, 66, 0.25);
       color: #8c1d30;
-      font-size: 0.8rem;
-      margin-bottom: 10px;
+      font-size: 0.79rem;
+      margin-bottom: 12px;
+      line-height: 1.45;
+    }
+
+    .fid-alert.is-ok {
+      background: #eefbf3;
+      border-color: rgba(22, 101, 52, 0.25);
+      color: #166534;
     }
 
     .fid-home-guide {
@@ -377,23 +474,12 @@
       padding: 3px 9px;
       border-radius: 999px;
       white-space: nowrap;
-      font-size: 0.74rem;
+      font-size: 0.73rem;
     }
 
-    .fid-history-delta.is-plus {
-      background: #e9f7ef;
-      color: #166534;
-    }
-
-    .fid-history-delta.is-redeem {
-      background: #fef3c7;
-      color: #92400e;
-    }
-
-    .fid-history-delta.is-minus {
-      background: #fdecef;
-      color: #9f1239;
-    }
+    .fid-history-delta.is-plus { background: #e9f7ef; color: #166534; }
+    .fid-history-delta.is-redeem { background: #fef3c7; color: #92400e; }
+    .fid-history-delta.is-minus { background: #fdecef; color: #9f1239; }
 
     .fid-studio-foot {
       text-align: center;
@@ -410,33 +496,98 @@
         <img src="assets/apple-touch-icon.png?v=1" alt="Giulia Beauty Studio" />
         <span>GIULIA BEAUTY STUDIO</span>
       </a>
-      <a href="index.html" class="fid-back-link">← Sito &amp; Listino</a>
+      <div class="fid-top-actions">
+        <a href="index.html" class="fid-back-link">← Sito</a>
+        <button type="button" id="fidLogoutBtn" class="fid-logout-btn" hidden>Esci</button>
+      </div>
     </div>
 
     <!-- Loading state -->
     <div id="fidLoadingPanel" class="fid-panel" style="text-align:center;">
-      <p style="margin:6px 0;">Caricamento della tua Tessera Fedeltà...</p>
+      <p style="margin:6px 0;">Verifica accesso Area Cliente...</p>
     </div>
 
-    <!-- Phone Lookup Panel (shown when no token in URL or card not found) -->
-    <section id="fidLookupPanel" class="fid-panel" hidden>
-      <h2>💳 Trova la tua Tessera Fedeltà</h2>
-      <p>Inserisci il numero di telefono con cui prenoti da <strong>Giulia Beauty Studio</strong> per aprire subito la tua tessera digitale e vedere i tuoi timbri.</p>
-      <div id="fidLookupAlert" class="fid-alert" hidden></div>
-      <form id="fidLookupForm">
-        <input
-          type="tel"
-          id="fidPhoneInput"
-          class="fid-input"
-          placeholder="Es. 331 504 5135"
-          autocomplete="tel"
-          required
-        />
-        <button type="submit" class="fid-btn-primary" id="fidLookupBtn">Apri la mia Tessera →</button>
+    <!-- AUTH PANEL (LOGIN / REGISTER / PASSWORD RESET) -->
+    <section id="fidAuthPanel" class="fid-panel" hidden>
+      <h1>👤 Area Cliente &amp; Club Fedeltà</h1>
+      <p>La Tessera Fedeltà è <strong>personale e riservata</strong>. Registrati gratis o accedi per vedere i tuoi timbri, sbloccare i premi e consultare i tuoi appuntamenti.</p>
+
+      <div class="fid-auth-tabs" role="tablist">
+        <button type="button" class="fid-auth-tab active" id="fidTabLoginBtn" role="tab" aria-selected="true">Accedi</button>
+        <button type="button" class="fid-auth-tab" id="fidTabRegisterBtn" role="tab" aria-selected="false">Registrati Gratis</button>
+      </div>
+
+      <div id="fidAuthAlert" class="fid-alert" hidden></div>
+
+      <!-- LOGIN FORM -->
+      <form id="fidLoginForm">
+        <div class="fid-field">
+          <label for="fidLoginIdentifier">Email o Numero di Telefono *</label>
+          <input type="text" id="fidLoginIdentifier" class="fid-input" placeholder="es. nome@email.it oppure 331..." autocomplete="username" required />
+        </div>
+        <div class="fid-field">
+          <label for="fidLoginPassword">Password *</label>
+          <input type="password" id="fidLoginPassword" class="fid-input" placeholder="La tua password" autocomplete="current-password" required />
+        </div>
+        <button type="submit" class="fid-btn-primary" id="fidLoginSubmitBtn">Accedi alla Mia Tessera →</button>
+        <div style="text-align:center;margin-top:12px;">
+          <button type="button" class="fid-text-link" id="fidOpenResetBtn">Password dimenticata?</button>
+        </div>
       </form>
+
+      <!-- REGISTER FORM -->
+      <form id="fidRegisterForm" hidden>
+        <div class="fid-field">
+          <label for="fidRegName">Nome e Cognome *</label>
+          <input type="text" id="fidRegName" class="fid-input" placeholder="Es. Chiara Rossi" autocomplete="name" required />
+        </div>
+        <div class="fid-field">
+          <label for="fidRegPhone">Telefono / WhatsApp *</label>
+          <input type="tel" id="fidRegPhone" class="fid-input" placeholder="Es. +39 331 000 0000" autocomplete="tel" required />
+        </div>
+        <div class="fid-field">
+          <label for="fidRegEmail">Email *</label>
+          <input type="email" id="fidRegEmail" class="fid-input" placeholder="es. chiara@email.it" autocomplete="email" required />
+        </div>
+        <div class="fid-field">
+          <label for="fidRegPassword">Scegli una Password (min. 6 caratteri) *</label>
+          <input type="password" id="fidRegPassword" class="fid-input" placeholder="Minimo 6 caratteri" minlength="6" autocomplete="new-password" required />
+        </div>
+        <label class="fid-check-label">
+          <input type="checkbox" id="fidRegPrivacyCheck" required />
+          <span>Accetto l’Informativa Privacy GDPR di <strong>Giulia Beauty Studio</strong> per la creazione della mia Area Cliente e Tessera Fedeltà personale.</span>
+        </label>
+        <button type="submit" class="fid-btn-primary" id="fidRegisterSubmitBtn">✦ Crea Account &amp; Attiva Tessera</button>
+      </form>
+
+      <!-- PASSWORD RESET FORM -->
+      <div id="fidResetPane" hidden>
+        <p style="margin-bottom:10px;">Inserisci l’email del tuo account: ti invieremo un codice di 6 cifre per scegliere una nuova password.</p>
+        <form id="fidResetRequestForm">
+          <div class="fid-field">
+            <label for="fidResetEmail">La tua Email *</label>
+            <input type="email" id="fidResetEmail" class="fid-input" placeholder="es. chiara@email.it" required />
+          </div>
+          <button type="submit" class="fid-btn-primary" id="fidResetReqBtn">Invia Codice via Email</button>
+        </form>
+        <form id="fidResetConfirmForm" hidden style="margin-top:12px;">
+          <div class="fid-field">
+            <label for="fidResetCode">Codice 6 cifre ricevuto via email *</label>
+            <input type="text" id="fidResetCode" class="fid-input" placeholder="123456" maxlength="6" inputmode="numeric" required />
+          </div>
+          <div class="fid-field">
+            <label for="fidResetNewPass">Nuova Password (min. 6 caratteri) *</label>
+            <input type="password" id="fidResetNewPass" class="fid-input" minlength="6" required />
+          </div>
+          <button type="submit" class="fid-btn-primary" id="fidResetConfirmBtn">Imposta Nuova Password &amp; Accedi</button>
+        </form>
+        <div style="text-align:center;margin-top:12px;">
+          <button type="button" class="fid-text-link" id="fidBackToLoginBtn">← Torna al Login</button>
+        </div>
+      </div>
     </section>
 
-    <!-- Active Fidelity Card View -->
+    <!-- AUTHENTICATED PERSONAL FIDELITY CARD + APPOINTMENTS -->
     <section id="fidCardView" hidden>
       <div class="fid-card">
         <div class="fid-card-top">
@@ -468,7 +619,7 @@
       <div class="fid-panel" style="margin-top:14px;">
         <div class="fid-actions-col">
           <a href="index.html#listino-atelier" class="fid-btn-primary">♡ Prenota il Prossimo Appuntamento</a>
-          <button type="button" class="fid-btn-outline" id="fidSaveHomeBtn">📲 Salva Tessera sulla Schermata Home</button>
+          <button type="button" class="fid-btn-outline" id="fidSaveHomeBtn">📲 Salva Area Cliente su Schermata Home</button>
           <button type="button" class="fid-btn-outline" id="fidCopyCodeBtn">📋 Copia Codice Tessera</button>
         </div>
         <div id="fidHomeGuide" class="fid-home-guide" hidden>
@@ -476,6 +627,11 @@
           • <strong>Su iPhone (Safari):</strong> tocca il tasto <strong>Condividi (□↑)</strong> in basso → <strong>«Aggiungi alla schermata Home»</strong>.<br />
           • <strong>Su Android (Chrome):</strong> tocca il menu <strong>⋮</strong> in alto a destra → <strong>«Aggiungi a schermata Home»</strong>.
         </div>
+      </div>
+
+      <div class="fid-panel" id="fidAppointmentsPanel" style="margin-top:14px;" hidden>
+        <h2>📅 I Miei Appuntamenti</h2>
+        <div id="fidAppointmentsList" class="fid-history-list"></div>
       </div>
 
       <div class="fid-panel" style="margin-top:14px;">
@@ -491,6 +647,6 @@
     </footer>
   </main>
 
-  <script src="fidelity.js?v=1"></script>
+  <script src="fidelity.js?v=2"></script>
 </body>
 </html>

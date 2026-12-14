@@ -183,6 +183,7 @@
         <a href="#percorsi-esclusivi" class="nav-link" id="navPromotionsLink">Promozioni</a>
         <a href="#consulente-bellezza" class="nav-link">Consulente</a>
         <a href="#gift-card-atelier" class="nav-link">Gift Card</a>
+        <a href="fidelity.html" class="nav-link" id="navClientAreaLink">👤 Area Cliente</a>
         <a href="#contatti-studio" class="nav-link">Dove Siamo</a>
       </nav>
 
@@ -205,6 +206,7 @@
       <a href="#percorsi-esclusivi" class="mobile-nav-pill" id="mobileNavPromotionsLink">Promozioni</a>
       <a href="#consulente-bellezza" class="mobile-nav-pill">Consulente</a>
       <a href="#gift-card-atelier" class="mobile-nav-pill">Gift Card</a>
+      <a href="fidelity.html" class="mobile-nav-pill" id="mobileNavClientAreaLink">👤 Area Cliente</a>
       <a href="#contatti-studio" class="mobile-nav-pill">📍 Dove Siamo</a>
       <button type="button" class="mobile-nav-pill mobile-nav-flyer-btn" id="openFlyerMobileNavBtn">♡ Locandina</button>
     </nav>
@@ -544,33 +546,35 @@
     </section>
 
     <!-- ====================================================================
-         CLUB FEDELTÀ DIGITALE (TESSERA TIMBRI)
+         AREA CLIENTE & TESSERA FEDELTÀ PERSONALE
          ==================================================================== -->
     <section class="section-container" id="club-fedelta">
       <div class="fidelity-promo-banner">
         <div class="fidelity-promo-copy">
           <span class="section-eyebrow" style="margin-bottom:6px;">💳 Club Esclusivo Clienti</span>
-          <h2 class="section-title" style="margin:0 0 8px;text-align:left;">Tessera Fedeltà Digitale</h2>
+          <h2 class="section-title" style="margin:0 0 8px;text-align:left;">Tessera Fedeltà Personale</h2>
           <p class="fidelity-promo-text">
-            Ogni appuntamento completato da <strong>Giulia Beauty Studio</strong> aggiunge automaticamente <strong>1 timbro ♡</strong> sulla tua tessera personale. Al <strong>10° timbro</strong> sblocchi il <strong>20% di sconto o una Nail Art omaggio</strong>!
+            Crea il tuo <strong>account personale gratuito</strong>: ogni appuntamento completato in studio aggiunge automaticamente <strong>1 timbro ♡</strong> sulla tua tessera riservata. Al <strong>10° timbro</strong> sblocchi il <strong>20% di sconto o una Nail Art omaggio</strong>!
           </p>
         </div>
         <div class="fidelity-promo-lookup">
-          <form id="siteFidelityLookupForm" class="fidelity-lookup-form">
-            <label for="siteFidelityPhoneInput" class="fidelity-lookup-label">Controlla i tuoi timbri o apri la tua tessera:</label>
+          <!-- Guest CTA (requires registration/login — zero open lookup!) -->
+          <div id="clubGuestState" class="fidelity-auth-cta-box">
+            <span class="fidelity-lookup-label">La tua tessera è privata e collegata al tuo profilo:</span>
             <div class="fidelity-lookup-row">
-              <input
-                type="tel"
-                id="siteFidelityPhoneInput"
-                class="form-control"
-                placeholder="Il tuo numero (es. 331...)"
-                autocomplete="tel"
-                required
-              />
-              <button type="submit" class="btn-primary-luxury" id="siteFidelityLookupBtn">Apri Tessera →</button>
+              <a href="fidelity.html?mode=register" class="btn-primary-luxury">✦ Registrati Gratis</a>
+              <a href="fidelity.html?mode=login" class="btn-secondary-luxury">Accedi</a>
             </div>
-            <div id="siteFidelityLookupMsg" class="fidelity-lookup-msg" hidden></div>
-          </form>
+          </div>
+
+          <!-- Logged-in personal welcome state -->
+          <div id="clubLoggedState" class="fidelity-auth-cta-box" hidden>
+            <strong id="clubLoggedGreeting" style="color:#5a222b;font-size:0.95rem;">Bentornata ♡</strong>
+            <span id="clubLoggedProgress" class="fidelity-lookup-label">Controlla i tuoi timbri e i tuoi appuntamenti.</span>
+            <div class="fidelity-lookup-row">
+              <a href="fidelity.html" class="btn-primary-luxury">💳 Apri la Mia Tessera →</a>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -1035,6 +1039,6 @@
   <script src="gbs-loader.js?v=1"></script>
   <script src="catalog.js?v=2"></script>
   <script src="legal-content.js?v=2"></script>
-  <script src="app.js?v=17"></script>
+  <script src="app.js?v=18"></script>
 </body>
 </html>

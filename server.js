@@ -67,6 +67,7 @@ const {
   sendBookingEmails,
   sendPostAppointmentFeedbackEmail,
   sendFidelityCardEmail,
+  sendClientResetOtpEmail,
   sendTestEmail,
 } = require('./backend/mailer');
 const {
@@ -76,8 +77,17 @@ const {
   mutateClientFidelity,
   buildAdminFidelityPayload,
   getPublicFidelityCard,
-  lookupPublicFidelityByPhone,
 } = require('./backend/fidelity');
+const {
+  setClientSessionCookie,
+  clearClientSessionCookie,
+  resolveClientSession,
+  registerClientAccount,
+  loginClientAccount,
+  logoutClientSession,
+  requestClientPasswordReset,
+  confirmClientPasswordReset,
+} = require('./backend/client-auth');
 const {
   SESSION_COOKIE_NAME,
   SESSION_TTL_HOURS,
@@ -3723,40 +3733,161 @@ app.post('/api/public/consultation', async (req, res, next) => {
 });
 
 /* ============================================================================
-   DIGITAL FIDELITY CARD API (PUBLIC CARD/LOOKUP + ADMIN MANAGEMENT)
+   CLIENT PERSONAL PORTAL AUTH (REGISTER / LOGIN / ME / RESET) + FIDELITY API
    ============================================================================ */
-const FIDELITY_LOOKUP_RATE = new Map();
+const CLIENT_AUTH_RATE = new Map();
 
-app.get('/api/public/fidelity/card', async (req, res, next) => {
+function checkClientAuthRate(req, maxReq = 20) {
+  const ipKey = hashIp(req) || 'anon';
+  const now = Date.now();
+  const hist = (CLIENT_AUTH_RATE.get(ipKey) || []).filter((ts) => now - ts < 15 * 60 * 1000);
+  if (hist.length >= maxReq) return false;
+  hist.push(now);
+  CLIENT_AUTH_RATE.set(ipKey, hist);
+  return true;
+}
+
+app.get('/api/client/me', async (req, res, next) => {
   try {
-    const token = String(req.query.c || req.query.token || '').trim();
-    const code = String(req.query.code || '').trim();
-    const data = await getPublicFidelityCard(getStore(), { token, code });
-    if (!data) {
-      return sendError(res, 'Tessera Fedeltà non trovata. Verifica il link o cercala con il tuo numero di telefono.', 404, 'CARD_NOT_FOUND');
-    }
+    const store = getStore();
+    const payload = await resolveClientSession(store, req, formatRomeNow());
     res.setHeader('Cache-Control', 'no-store');
-    return res.json({ ok: true, ...data });
+    if (!payload) {
+      const cfg = await getFidelityConfig(store);
+      return res.json({
+        ok: true,
+        authenticated: false,
+        config: {
+          enabled: cfg.enabled,
+          stamps_required: cfg.stamps_required,
+          reward_title: cfg.reward_title,
+          reward_description: cfg.reward_description,
+        },
+      });
+    }
+    return res.json({ ok: true, ...payload });
   } catch (err) {
     return next(err);
   }
 });
 
-app.post('/api/public/fidelity/lookup', async (req, res, next) => {
+app.post('/api/client/register', async (req, res, next) => {
   try {
-    const ipKey = hashIp(req) || 'anon';
-    const now = Date.now();
-    const hist = (FIDELITY_LOOKUP_RATE.get(ipKey) || []).filter((ts) => now - ts < 15 * 60 * 1000);
-    if (hist.length >= 25) {
+    if (!checkClientAuthRate(req, 15)) {
       return sendError(res, 'Troppi tentativi ravvicinati. Riprova tra qualche minuto.', 429, 'RATE_LIMITED');
     }
-    hist.push(now);
-    FIDELITY_LOOKUP_RATE.set(ipKey, hist);
+    const body = req.body || {};
+    const store = getStore();
+    const { rawToken, payload } = await registerClientAccount(store, {
+      fullName: body.full_name,
+      phone: body.phone,
+      email: body.email,
+      password: body.password,
+      privacyAccepted: Boolean(body.privacy_accepted),
+      marketingConsent: Boolean(body.marketing_consent),
+      privacyVersion: process.env.PRIVACY_VERSION || '2026.1',
+      nowStr: formatRomeNow(),
+      ipHash: hashIp(req),
+    });
+    setClientSessionCookie(res, rawToken);
+    // Non-blocking welcome Fidelity Card email
+    if (payload && payload.client && payload.client.email && payload.card) {
+      const origin = getRequestOrigin(req);
+      sendFidelityCardEmail({
+        clientName: payload.client.full_name,
+        clientEmail: payload.client.email,
+        cardUrl: `${origin}/fidelity.html`,
+        code: payload.card.code,
+        stamps: payload.card.stamps,
+        stampsRequired: payload.card.stamps_required,
+        rewardTitle: payload.config.reward_title,
+      }).catch(() => {});
+    }
+    return res.status(201).json({ ok: true, ...payload });
+  } catch (err) {
+    return next(err);
+  }
+});
 
-    const phone = String((req.body && req.body.phone) || '').trim();
-    const result = await lookupPublicFidelityByPhone(getStore(), { phone, nowStr: formatRomeNow() });
+app.post('/api/client/login', async (req, res, next) => {
+  try {
+    if (!checkClientAuthRate(req, 20)) {
+      return sendError(res, 'Troppi tentativi ravvicinati. Riprova tra qualche minuto.', 429, 'RATE_LIMITED');
+    }
+    const body = req.body || {};
+    const { rawToken, payload } = await loginClientAccount(getStore(), {
+      identifier: body.identifier || body.email || body.phone || '',
+      password: body.password || '',
+      nowStr: formatRomeNow(),
+    });
+    setClientSessionCookie(res, rawToken);
+    return res.json({ ok: true, ...payload });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+app.post('/api/client/logout', async (req, res, next) => {
+  try {
+    await logoutClientSession(getStore(), req);
+    clearClientSessionCookie(res);
+    return res.json({ ok: true });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+app.post('/api/client/password-reset/request', async (req, res, next) => {
+  try {
+    if (!checkClientAuthRate(req, 10)) {
+      return sendError(res, 'Troppi tentativi ravvicinati. Riprova tra qualche minuto.', 429, 'RATE_LIMITED');
+    }
+    const email = String((req.body && req.body.email) || '').trim();
+    const out = await requestClientPasswordReset(getStore(), { email });
+    if (out.issued && out.code) {
+      sendClientResetOtpEmail({ email: out.email, code: out.code }).catch(() => {});
+    }
+    return res.json({
+      ok: true,
+      message: 'Se l’indirizzo email è registrato, ti abbiamo inviato un codice di verifica a 6 cifre.',
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+app.post('/api/client/password-reset/confirm', async (req, res, next) => {
+  try {
+    if (!checkClientAuthRate(req, 15)) {
+      return sendError(res, 'Troppi tentativi ravvicinati. Riprova tra qualche minuto.', 429, 'RATE_LIMITED');
+    }
+    const body = req.body || {};
+    const { rawToken, payload } = await confirmClientPasswordReset(getStore(), {
+      email: body.email,
+      code: body.code,
+      newPassword: body.new_password,
+      nowStr: formatRomeNow(),
+    });
+    setClientSessionCookie(res, rawToken);
+    return res.json({ ok: true, ...payload });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// Direct personal card via secret unguessable 24-hex token (shared privately by Giulia)
+app.get('/api/public/fidelity/card', async (req, res, next) => {
+  try {
+    const token = String(req.query.c || req.query.token || '').trim();
+    if (!token || token.length < 16) {
+      return sendError(res, 'Accedi alla tua Area Cliente per visualizzare la tua Tessera Fedeltà personale.', 401, 'AUTH_REQUIRED');
+    }
+    const data = await getPublicFidelityCard(getStore(), { token, code: '' });
+    if (!data) {
+      return sendError(res, 'Tessera Fedeltà non trovata. Accedi alla tua Area Cliente.', 404, 'CARD_NOT_FOUND');
+    }
     res.setHeader('Cache-Control', 'no-store');
-    return res.json({ ok: true, ...result });
+    return res.json({ ok: true, ...data });
   } catch (err) {
     return next(err);
   }

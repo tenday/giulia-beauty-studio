@@ -1676,15 +1676,54 @@ async function runApiSuite() {
     assert(pubCardJson.card.first_name && pubCardJson.card.first_name !== 'Cliente', 'La tessera pubblica deve mostrare il nome reale della cliente');
     assert.strictEqual(pubCardJson.card.reward_ready, true);
 
-    const pubLookupRes = await fetch(`${baseUrl}/api/public/fidelity/lookup`, {
+    // 26b. Client Personal Registration, Login, Authenticated Session & Privacy Protection
+    const unauthMeRes = await fetch(`${baseUrl}/api/client/me`);
+    assert.strictEqual(unauthMeRes.status, 200);
+    const unauthMeJson = await unauthMeRes.json();
+    assert.strictEqual(unauthMeJson.authenticated, false);
+
+    // Register a new client account linked to fidClient's phone -> inherits existing stamps!
+    const regRes = await fetch(`${baseUrl}/api/client/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ phone: fidClient.client_phone }),
+      body: JSON.stringify({
+        full_name: fidClient.client_name,
+        phone: fidClient.client_phone,
+        email: 'chiara.fidelity.ci@example.com',
+        password: 'PasswordSicura123',
+        privacy_accepted: true,
+      }),
     });
-    assert.strictEqual(pubLookupRes.status, 200);
-    const pubLookupJson = await pubLookupRes.json();
-    assert.strictEqual(pubLookupJson.found, true);
-    assert.strictEqual(pubLookupJson.token, fidToken);
+    assert.strictEqual(regRes.status, 201);
+    const regJson = await regRes.json();
+    assert.strictEqual(regJson.authenticated, true);
+    assert.strictEqual(regJson.card.stamps, 3, 'La registrazione deve collegare la cliente esistente conservando i timbri');
+    const clientCookieHeader = (regRes.headers.get('set-cookie') || '').split(';')[0];
+    assert(clientCookieHeader.includes('gbs_client_session='), 'Deve emettere cookie sessione cliente HttpOnly');
+
+    const authMeRes = await fetch(`${baseUrl}/api/client/me`, {
+      headers: { Cookie: clientCookieHeader },
+    });
+    assert.strictEqual(authMeRes.status, 200);
+    const authMeJson = await authMeRes.json();
+    assert.strictEqual(authMeJson.authenticated, true);
+    assert.strictEqual(authMeJson.card.token, fidToken);
+
+    const badLoginRes = await fetch(`${baseUrl}/api/client/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identifier: 'chiara.fidelity.ci@example.com', password: 'wrongpassword' }),
+    });
+    assert.strictEqual(badLoginRes.status, 401);
+
+    const okLoginRes = await fetch(`${baseUrl}/api/client/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identifier: 'chiara.fidelity.ci@example.com', password: 'PasswordSicura123' }),
+    });
+    assert.strictEqual(okLoginRes.status, 200);
+    const okLoginJson = await okLoginRes.json();
+    assert.strictEqual(okLoginJson.authenticated, true);
 
     const fidRedeemRes = await req('POST', '/api/admin/fidelity/action', {
       action: 'redeem',

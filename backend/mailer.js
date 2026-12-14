@@ -459,10 +459,42 @@ async function sendFidelityCardEmail({ clientName, clientEmail, cardUrl, code, s
   });
 }
 
+async function sendClientResetOtpEmail({ email, code }) {
+  const cfg = getSmtpConfig();
+  const target = String(email || '').trim();
+  if (!isValidEmail(target)) return { sent: false, skipped: true };
+
+  const bodyHtml = `
+    <p style="margin:0 0 14px;font-size:13.5px;color:#3B1B21;line-height:1.6;">
+      Hai richiesto il recupero password per la tua <strong>Area Cliente &amp; Tessera Fedeltà</strong> di Giulia Beauty Studio.
+    </p>
+    <div style="background:#FDF7F8;border:1px solid #F0DDE1;border-radius:14px;padding:18px;margin:14px 0;text-align:center;">
+      <div style="font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:#8D5A64;margin-bottom:6px;">Codice di verifica (valido 15 minuti)</div>
+      <div style="font-family:monospace;font-size:30px;font-weight:700;letter-spacing:6px;color:#5A222B;">${escapeHtml(code)}</div>
+    </div>
+    <p style="margin:0;font-size:12px;color:#7A5159;">Se non hai richiesto tu questa operazione puoi ignorare questa email.</p>`;
+
+  const html = wrapBoutiqueHtml({
+    preheader: `Codice recupero password Area Cliente: ${code}`,
+    title: 'Recupero Password Area Cliente',
+    subtitle: 'Inserisci questo codice di 6 cifre nella pagina di accesso.',
+    bodyHtml,
+  });
+
+  return sendRawEmail({
+    to: target,
+    subject: `Codice recupero password: ${code} — Giulia Beauty Studio`,
+    text: `Il tuo codice di verifica per reimpostare la password dell'Area Cliente Giulia Beauty Studio è: ${code} (valido 15 minuti).`,
+    html,
+    replyTo: cfg.user || 'prenotazioni@giuliabeautystudio.com',
+  });
+}
+
 module.exports = {
   getSmtpConfig,
   sendBookingEmails,
   sendPostAppointmentFeedbackEmail,
   sendFidelityCardEmail,
+  sendClientResetOtpEmail,
   sendTestEmail,
 };

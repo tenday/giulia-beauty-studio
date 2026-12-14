@@ -4053,3 +4053,9 @@ a.bcard-line:hover {
     padding: 22px 18px;
   }
 }
+
+.fidelity-auth-cta-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
