@@ -283,10 +283,10 @@ async function buildAdminFidelityPayload(store, origin) {
     const rewardReady = stamps >= reqStamps;
     return {
       client_id: cid,
-      client_name: c.name || 'Cliente',
+      client_name: c.full_name || c.name || 'Cliente',
       client_phone: c.phone || '',
       client_email: c.email || '',
-      total_visits: Number(c.total_visits || 0),
+      total_visits: Number(c.appointments_count || c.total_visits || 0),
       has_card: Boolean(card),
       token: card ? card.token : '',
       code: card ? card.code : '',
@@ -349,7 +349,7 @@ async function getPublicFidelityCard(store, { token = '', code = '' }) {
       card_subtitle: config.card_subtitle,
     },
     card: {
-      first_name: extractFirstName(client ? client.name : 'Cliente'),
+      first_name: extractFirstName(client ? (client.full_name || client.name) : 'Cliente'),
       code: foundCard.code,
       token: foundCard.token,
       stamps: foundCard.stamps,
@@ -393,7 +393,7 @@ async function lookupPublicFidelityByPhone(store, { phone, nowStr }) {
   const reqStamps = config.stamps_required;
   return {
     found: true,
-    first_name: extractFirstName(matched.name),
+    first_name: extractFirstName(matched.full_name || matched.name),
     code: card.code,
     token: card.token,
     card_url: `/fidelity.html?c=${encodeURIComponent(card.token)}`,

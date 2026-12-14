@@ -3805,7 +3805,7 @@ app.post('/api/admin/fidelity/action', requireAdmin, async (req, res, next) => {
       const origin = getRequestOrigin(req);
       const cardUrl = `${origin}/fidelity.html?c=${encodeURIComponent(card.token)}`;
       const mailRes = await sendFidelityCardEmail({
-        clientName: client.name,
+        clientName: client.full_name || client.name || 'Cliente',
         clientEmail: client.email,
         cardUrl,
         code: card.code,

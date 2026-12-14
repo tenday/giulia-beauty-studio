@@ -1649,6 +1649,7 @@ async function runApiSuite() {
     assert.strictEqual(fidInitRes.json.ok, true);
     assert(Array.isArray(fidInitRes.json.cards) && fidInitRes.json.cards.length > 0);
     const fidClient = fidInitRes.json.cards[0];
+    assert(fidClient.client_name && fidClient.client_name !== 'Cliente', 'Il nome reale della cliente deve apparire in Fidelity');
 
     const fidCfgRes = await req('POST', '/api/admin/fidelity/config', {
       stamps_required: 3,
@@ -1672,6 +1673,7 @@ async function runApiSuite() {
     const pubCardJson = await pubCardRes.json();
     assert.strictEqual(pubCardJson.ok, true);
     assert.strictEqual(pubCardJson.card.stamps, 3);
+    assert(pubCardJson.card.first_name && pubCardJson.card.first_name !== 'Cliente', 'La tessera pubblica deve mostrare il nome reale della cliente');
     assert.strictEqual(pubCardJson.card.reward_ready, true);
 
     const pubLookupRes = await fetch(`${baseUrl}/api/public/fidelity/lookup`, {
